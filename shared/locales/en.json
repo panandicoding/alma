@@ -1939,6 +1939,8 @@
             "hapticStrength_strong": "Strong",
             "terminalFontFamily": "Font family",
             "terminalFontSize": "Font size",
+            "terminalLineHeight": "Line height",
+            "terminalLineHeightAuto": "Auto",
             "persistTerminals": "Persist terminals",
             "persistTerminalsDesc": "Keep terminal sessions alive when switching between chats",
             "terminalCursorBlink": "Blink cursor",
