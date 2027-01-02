@@ -74,7 +74,7 @@ var settingsResetPaths = map[string][]string{
 		"terminal.confirmClose",
 	},
 	"chat": {
-		"chat.streamResponse", "chat.enableMarkdown", "chat.showTokenUsage", "ui.toolCardDefaultExpand", "chat.autoCollapseReasoning",
+		"chat.streamResponse", "chat.enableMarkdown", "chat.showTokenUsage", "chat.showRoomReplyModel", "ui.toolCardDefaultExpand", "chat.autoCollapseReasoning",
 		"chat.autoSuggestions.enabled", "chat.showNewChatSuggestions", "chat.incognitoByDefault", "chat.openLinksInApp", "chat.copyOnSelect", "chat.clickCodeToCopy", "chat.defaultToolSelection", "chat.defaultSkillSelection",
 		"chat.soundEffects.enabled", "chat.soundEffects.synthPreset", "chat.soundEffects.volume",
 		"chat.autoCompact.enabled", "chat.autoCompact.threshold", "chat.autoCompact.keepRecentMessages",
