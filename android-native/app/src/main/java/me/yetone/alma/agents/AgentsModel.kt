@@ -164,6 +164,15 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         return AgentAttention.away(done, AgentSwarmTeam.under(snapshot, swarms))
     }
 
+    /** The agents here that ask something, less those of the chats you put
+     *  away: marked Done, or off until later. */
+    fun asking(snapshot: HerdrSnapshot = this.snapshot): List<HerdrPane> {
+        // What is put away is worked out only when something asks.
+        if (!snapshot.anyBlocked) return emptyList()
+        val now = java.time.Instant.now()
+        return snapshot.asking(putAwayDone(snapshot) + later.orEmpty().filterValues { it > now }.keys)
+    }
+
     /** What to go through next, one chat each: what waits on you, then
      *  finished chats not yet read. A question leaves once answered, a
      *  finished chat once opened. */
@@ -317,7 +326,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         }
     }
 
-    val anyBlocked: Boolean get() = snapshot.anyBlocked
+    val anyBlocked: Boolean get() = asking().isNotEmpty()
 
     /** Each pane's chat, kept while these agents are: a page built again
      *  picks up the same one instead of laying the saved page out anew. */
@@ -2136,7 +2145,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
 
     /** Marks a chat Done on the computer, or puts it back in the list. `at`
      *  gives back a mark it had before (an undo). A chat marked Done is put
-     *  off no longer. The computer won't take one that works or asks. */
+     *  off no longer. The computer won't take one that works. */
     suspend fun setDone(tabId: String, done: Boolean, at: java.time.Instant? = null) {
         val prev = doneTabs
         val put = later?.get(tabId)
@@ -2150,7 +2159,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             val r = backend.put("/api/herdr/done", JsonValue.of("tab" to tabId, "done" to (if (done && at != null) at.toEpochMilli() else done)))
             val json = r.json
             if (!r.isOK || json?.get("tabs")?.obj == null) {
-                if (json?.get("error")?.get("code")?.string == "busy") throw AgentError(L10n.tr("This chat isn't finished yet"))
+                if (json?.get("error")?.get("code")?.string == "busy") throw AgentError(L10n.tr("This chat isn't finished yet"), "busy")
                 throw AgentError(L10n.tr("The computer answered with HTTP ${r.status}."))
             }
             if (seq == doneSeq) takeDone(json)
@@ -2455,7 +2464,8 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
 
         /** Needs You out of a snapshot: every question and the agents that
          *  quit, less a finished agent, what was handled and `away`, the
-         *  chats marked Done: the host takes one out as soon as it asks. */
+         *  chats marked Done: the host takes one out as soon as it asks
+         *  something new. */
         internal fun waitingOnYou(snapshot: HerdrSnapshot, handled: Set<String>, away: Set<String> = emptySet()): List<HerdrPane> =
             snapshot.needsYou.filter { pane ->
                 if (pane.agent != null && pane.agentStatus == AgentStatus.Done || pane.tabID in away) false
@@ -2572,6 +2582,9 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
     /** The session's latest todo list (from `/api/herdr/chat` and `/ws/herdr/chat` `todos`). */
     var todos by mutableStateOf<List<AgentPlan.Step>>(emptyList()); private set
     var hasServerTodos by mutableStateOf(false); private set
+    /** The subagents its subagents started, with those they hang on
+     *  (AgentSubagentTree.kt). */
+    var nestedSubagents by mutableStateOf<List<NestedSubagent>>(emptyList()); private set
     /** Sent from the phone and shown at once, before the transcript or the
      *  queue has it: a slow tunnel must not make a sent message look lost. */
     var sending by mutableStateOf<List<HerdrChatItem>>(emptyList()); private set
@@ -2891,6 +2904,7 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                     session = null
                     hasServerTodos = false
                     todos = emptyList()
+                    nestedSubagents = emptyList()
                     listed = null
                     // The next session's first message shows on its own,
                     // not under the last session's talk.
@@ -2987,6 +3001,7 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                     todos = emptyList()
                 }
             }
+            nestedSubagents = NestedSubagent.list(json?.get("subagents"))
             settings = HerdrAgentSettings.from(json?.get("settings"))
             phase = Phase.Ready
             missSince = 0L
@@ -3085,6 +3100,10 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                         missSince = 0L
                         hasServerTodos = true
                         todos = AgentPlan.parse(j["todos"]) ?: emptyList()
+                    }
+                    "subagents" -> {
+                        missSince = 0L
+                        nestedSubagents = NestedSubagent.list(j["subagents"])
                     }
                     "queued" -> {
                         missSince = 0L
@@ -3476,17 +3495,33 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
      *  chat's first message, sent just before the phone lost its link, went
      *  after 20s while the chat had not read the transcript yet, and the
      *  chat said "No conversation yet" under a working agent — the message
-     *  looked lost. */
+     *  looked lost. So it does while the agent works: Codex takes one in
+     *  only when the command it runs is over (alma-releases#1168). */
     fun sent(id: String, scope: CoroutineScope) {
-        val hold = SENT_HOLD_MS
+        val hold = sentHoldMs
         scope.launch {
             val since = System.currentTimeMillis()
             do {
                 delay(hold)
-            } while (waitingForTranscript && System.currentTimeMillis() - since < hold * 90)
+            } while (mayStillCome(id) && System.currentTimeMillis() - since < hold * 90)
             drop(setOf(id))
         }
     }
+
+    private fun mayStillCome(id: String): Boolean {
+        val item = sending.firstOrNull { it.id == id } ?: return false
+        return waitingForTranscript || (working && !isCommand(item.text ?: ""))
+    }
+
+    /** A command of the agent's own (/compact): no transcript need ever have it. */
+    private fun isCommand(text: String): Boolean {
+        val first = text.trim().substringBefore(' ')
+        return first.startsWith("/") && '/' !in first.drop(1)
+    }
+
+    /** How long a sent message is shown before the transcript or the queue
+     *  has it; tests shorten it. */
+    internal var sentHoldMs: Long = SENT_HOLD_MS
 
     /** The chat has not read the transcript a message just sent will be in:
      *  its first load is still to come or failed, or the agent has not

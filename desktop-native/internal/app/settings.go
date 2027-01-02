@@ -67,6 +67,7 @@ type settingsWindow struct {
 	// prefs yet, the tab it last saw, and a row to bring into view.
 	foldOpen, foldInit bool
 	foldTab            string
+	counted            string // the section analytics last counted
 	navReveal          bool
 	navFolding         bool // that fold is on its way: no row in it slides
 
@@ -179,8 +180,8 @@ type settingsTab struct {
 // name, empty where the Electron build hardcodes it.
 var settingsTabs = []settingsTab{
 	{"general", "settings.general.title", "General", snCog},
-	{"providers", "settings.providers.title", "Providers", snBot},
-	{"agents", "settings.agents.title", "Agents", snGitBranch},
+	{"providers", "settings.providers.title", "Providers", snCloud},
+	{"agents", "settings.agents.title", "Agents", snBot},
 	{"channels", "settings.channels.title", "Channels", snRadio},
 	{"workspace", "workspace.title", "Projects", snFolderOpen},
 	{"git", "settings.git.title", "Git", snGitCommit},
@@ -211,7 +212,7 @@ var settingsTabs = []settingsTab{
 	{"secrets", "settings.secrets.title", "Secrets", snKeyRound},
 	{"data", "settings.data.title", "Data", snHardDrive},
 	{"personal", "settings.personal.title", "Personal agent", d6UserRoundCheck}, // d6_settings.go
-	{"bots", "settings.bots.title", "Bots & rooms", snBot},                      // settings_bots.go
+	{"bots", "settings.bots.title", "Bots & rooms", snMessagesSquare},           // settings_bots.go
 	{"permissions", "settings.permissions.title", "Permissions", snShield},
 	{"usage", "settings.usage.title", "Usage", snChartColumn},
 	{"about", "settings.about.title", "About", snInfo},
@@ -374,6 +375,18 @@ func (a *App) openSettingsWindow() {
 		w.OnClose(func(*mygo.CloseEvent) { a.saveSettings() })
 		w.OnClosed(func() { a.update(a.swClosed) })
 	})
+}
+
+// settingsParent is the window a system dialog of a settings page belongs
+// to. Windows brings a dialog's owner to the front as the dialog goes: owned
+// by the main window it put that one over Settings, which looked closed, the
+// edit in it never saved (GitHub: alma-releases#1204). On the Mac the panel
+// slid out of the window behind.
+func (a *App) settingsParent() *mygo.Window {
+	if a.sw.win != nil {
+		return a.sw.win
+	}
+	return a.win
 }
 
 // closeSettings is handleCloseWindow; an edit not written yet is written
@@ -687,6 +700,10 @@ func (a *App) SettingsView(c *ui.Context) {
 	}
 	if !a.swTabShown(s.tab) { // a macOS-only section asked for elsewhere
 		s.tab = "general"
+	}
+	if s.tab != s.counted { // once a visit, by the section's id
+		s.counted = s.tab
+		a.gb1Track("settings_section_viewed", map[string]any{"section": s.tab}) // gb1_analytics.go
 	}
 	if c.Shortcut(0, ui.KeyEscape) && !s.anySelectOpen() && !a.w7PlSettingsModalOpen() {
 		if s.search != "" {

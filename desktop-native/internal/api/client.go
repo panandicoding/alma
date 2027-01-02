@@ -640,3 +640,13 @@ func (c *Client) SkillSuggestion(ctx context.Context, id string, accept bool, su
 	}
 	return c.do(ctx, http.MethodPost, "/api/skill-suggestions/"+url.PathEscape(id), body, nil)
 }
+
+// InstalledAgents is the coding agents this computer has, by kind ("claude",
+// "agy" …), as its own shell finds them (GET /api/herdr/agents).
+func (c *Client) InstalledAgents(ctx context.Context) ([]string, error) {
+	var out struct {
+		Installed []string `json:"installed"`
+	}
+	err := c.do(ctx, http.MethodGet, "/api/herdr/agents", nil, &out)
+	return out.Installed, err
+}

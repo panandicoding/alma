@@ -109,8 +109,10 @@ func (a *App) artSide(s *artState) rcSide {
 // hdcSide is the computer the selected herdr chat's paths are on: another
 // one's (hdcSel.far), else this one. Without a way there, reads fail and say
 // so (sideFileError) rather than open this computer's file of the same name.
-func (a *App) hdcSide() rcSide {
-	sel := a.hdcSelection()
+func (a *App) hdcSide() rcSide { return a.hdcSideFor(a.hdcSelection()) }
+
+// hdcSideFor is hdcSide for sel's chat.
+func (a *App) hdcSideFor(sel *hdcSel) rcSide {
 	if !sel.far() {
 		return a.rcSide()
 	}

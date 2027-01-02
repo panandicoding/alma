@@ -322,7 +322,7 @@ func (a *App) tcBgPick(e *tcEditor) {
 	if a.win == nil {
 		return
 	}
-	win := a.win
+	win := a.settingsParent()
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Filters: []mygo.FileFilter{{Name: "Images", Extensions: tcBgExtensions}}})
 		if err != nil || len(paths) == 0 {

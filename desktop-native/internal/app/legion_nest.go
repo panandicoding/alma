@@ -984,7 +984,7 @@ func (a *App) lgCmdRow(c *ui.Context, p *theme.Palette, tree *lgNestTree, indent
 			return ui.Text(c, tree.Title).TextAlign(ui.Start).MaxLines(1).Ellipsis("…").
 				FontSize(mgText).LineHeight(lhSm).TextColor(fg)
 		}, func() {
-			if foldClicked, _ = sbFoldArrow(c, "chev-btn", tip, open, fg); foldClicked {
+			if foldClicked = sbFoldArrow(c, "chev-btn", tip, open, fg); foldClicked {
 				a.sbFoldAsk("kids:"+tree.FoldKey, !open, 0)
 				a.lgToggleFold(tree.FoldKey, true)
 			}

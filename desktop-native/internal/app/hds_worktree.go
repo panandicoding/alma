@@ -786,6 +786,9 @@ func (a *App) hdsLazyHeader(c *ui.Context, p *theme.Palette, sel hdsSel, cr *hds
 			ui.Text(c, pane.ConversationTitle()).FontSize(13).LineHeight(16.25 / 13).FontWeight(500).TextColor(p.Foreground).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 		})
+		if a.hdsAllHostsOn(sel) { // which of them it starts on (hds_newtab_host.go)
+			hdsNewOnName(c, p, hdsHostName(sel.Host), textXs, 160)
+		}
 		if cr.worktree {
 			tag := strings.TrimSpace(cr.ws.Worktree.Base)
 			if tag == "" {

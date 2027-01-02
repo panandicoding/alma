@@ -1864,7 +1864,9 @@
             "newChats": {
                 "lastUsed": "Dùng gần đây nhất",
                 "model": "Mô hình",
-                "effort": "Độ sâu suy nghĩ"
+                "effort": "Độ sâu suy nghĩ",
+                "sideChatRun": "Trò chuyện phụ được chạy lệnh",
+                "sideChatRunDesc": "Và sửa tệp. Mỗi trò chuyện phụ có công tắc riêng"
             },
             "incognitoByDefault": "Bắt đầu cuộc trò chuyện mới ở chế độ ẩn danh",
             "openLinksInApp": "Mở liên kết trong trình duyệt tích hợp",
@@ -2108,6 +2110,7 @@
                 "connectedNow": "Đang kết nối",
                 "lastSeen": "Lần cuối {{when}}",
                 "justNow": "vừa xong",
+                "rename": "Đổi tên điện thoại",
                 "remove": "Gỡ điện thoại",
                 "removeTitle": "Gỡ “{{name}}”?",
                 "removeDescription": "Điện thoại này sẽ mất quyền truy cập máy tính và không còn nhận thông báo từ đó. Để dùng lại, hãy quét mã ghép đôi trên trang này.",
@@ -3879,6 +3882,7 @@
             "moreProviders": "Thêm nhà cung cấp",
             "failed": "Không thể kết nối: {{error}}",
             "keyRefused": "{{provider}} không chấp nhận khóa này. Hãy kiểm tra xem khóa đã được sao chép đầy đủ và còn hiệu lực không.",
+            "keyElsewhere": "Nếu là khóa của dịch vụ khác, hãy chọn “Tuỳ chỉnh”.",
             "noModels": "Không tìm thấy mô hình nào cho nhà cung cấp này."
         },
         "heroTitle": "Bắt đầu từ đâu nhỉ?",
@@ -5411,8 +5415,6 @@
         },
         "resizeColumn": "Kéo để đổi kích thước, nhấp đúp để vừa khít",
         "railPin": "Giữ thanh công cụ mở",
-        "dockPin": "Giữ mở trong cuộc trò chuyện này",
-        "dockUnpin": "Ngừng giữ mở",
         "railUnpin": "Tự động ẩn thanh công cụ",
         "railShow": "Hiện thanh công cụ",
         "showExplorer": "Hiện trình khám phá",
@@ -6573,6 +6575,7 @@
             "panes_other": "{{count}} khung",
             "workspaces": "Không gian làm việc",
             "newTab": "Thẻ mới",
+            "newWorkspaceOn": "Không gian làm việc mới trên {{name}}",
             "today": "Hôm nay",
             "yesterday": "Hôm qua",
             "earlier": "Trước đó",
@@ -6632,6 +6635,7 @@
             "asksFirst": "{{name}} hỏi điều gì đó trước khi bắt đầu. Trả lời ở trên rồi gửi tin nhắn.",
             "agentFailed": "{{agent}} không khởi động",
             "elsewhere": "Ở không gian làm việc khác",
+            "otherComputer": "Trên máy tính khác",
             "title": "Cuộc trò chuyện mới",
             "hintStart": "bắt đầu",
             "hintWorkspace": "không gian làm việc",
@@ -6974,6 +6978,7 @@
             "exitFullScreen": "Thoát toàn màn hình",
             "pip": "Hình trong hình",
             "newWindow": "Mở trong cửa sổ mới",
+            "volume": "Âm lượng",
             "bringBack": "Đưa về đây",
             "inWindow": "Đang mở trong cửa sổ riêng",
             "inPip": "Đang hiển thị ở chế độ Hình trong hình",
@@ -7184,6 +7189,19 @@
             "bypassTip": "Truy cập đầy đủ (bỏ qua lời nhắc) · Bấm để chuyển",
             "restartNote": "Chuyển đổi sẽ khởi động lại {{name}} và giữ phiên này.",
             "sleepNote": "Áp dụng khi cuộc trò chuyện này thức dậy."
+        },
+        "codexHooks": {
+            "more": "Hiện thêm sự kiện",
+            "trustAll": "Tin cậy tất cả",
+            "trust": "Tin cậy hook này",
+            "skip": "Không tin cậy",
+            "next": "Xem mục tiếp theo"
+        },
+        "ompAsk": {
+            "progress": "Đã trả lời {{answered}}/{{total}}",
+            "review": "Gửi các câu trả lời này?",
+            "noAnswer": "Chưa trả lời",
+            "more": "Hiện thêm lựa chọn"
         },
         "prompt": {
             "waiting": "Đang chờ bạn",

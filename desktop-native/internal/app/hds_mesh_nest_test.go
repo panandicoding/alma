@@ -64,5 +64,5 @@ func TestHdsMachineWorkersNestInEveryView(t *testing.T) {
 	}
 	act := r.sel.Activity.State()
 	check("This computer", r.a.hdsConversations(r.sel, &act, ""))
-	check("All computers", r.a.hdsAllRowsOf(r.sel, 1).list)
+	check("All computers", r.a.hdsAllRowsOf(r.sel, r.a.hdsAllConvs(r.sel), "", 1).list)
 }

@@ -37,12 +37,14 @@ type outThereSt struct {
 	asking int
 	first  map[string]int       // per computer, the files being asked about for the first time
 	down   map[string]time.Time // the computers that didn't answer, and when
+	goneN  uint64               // the answers that changed a file's gone
 }
 
 type outThereE struct {
 	cl          *api.Client
 	path        string
 	there       bool
+	gone        bool // its computer said "File not found": no folder, no Alma too old to tell
 	known, busy bool
 	asked       bool // before this time
 	at          time.Time
@@ -115,6 +117,18 @@ func (o *outThereSt) has(a *App, cl *api.Client, path string) bool {
 	return e.there
 }
 
+// gone is whether path's computer said there is no such file, which is not
+// the same as !has: that is true too before it has answered.
+func (o *outThereSt) gone(a *App, cl *api.Client, path string) bool {
+	o.has(a, cl, path)
+	return o.of(cl, path).gone
+}
+
+// goneHow is outHow for what gone says.
+func (o *outThereSt) goneHow() uint64 {
+	return 1 + o.goneN + outThereFinds.Load() + uint64(outThereNow().Unix()/30)
+}
+
 // next asks about the files waiting, in the order they came.
 func (o *outThereSt) next(a *App) {
 	for o.asking < outThereAtOnce && len(o.queue) > 0 {
@@ -174,6 +188,12 @@ func (o *outThereSt) answer(a *App, e *outThereE, err error) bool {
 		return last
 	}
 	there := err == nil
+	gone := he != nil && he.Status == 404 && he.Message == "File not found"
+	regone := gone != e.gone
+	if regone {
+		e.gone = gone
+		o.goneN++
+	}
 	changed := there != e.there
 	switch {
 	case e.known && !changed:
@@ -183,9 +203,12 @@ func (o *outThereSt) answer(a *App, e *outThereE, err error) bool {
 	default:
 		e.wait = outThereAgain
 	}
+	first := !e.known
 	e.known, e.there, e.at = true, there, outThereNow()
 	if changed {
 		outThereFinds.Add(1)
 	}
-	return changed || last
+	// Files new to the lists are waited for (last): a reply's names that are
+	// not there turn into code in one go.
+	return changed || last || regone && !first
 }

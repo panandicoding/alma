@@ -304,7 +304,9 @@ final class FileFaces {
     #endif
 }
 
-/// A note's first lines, printed on a page.
+/// A note's first lines, printed on a page: the ink alone, on nothing, so
+/// that one picture takes the paper and the ink of a light page and a dark one
+/// (SheetPaper).
 enum NotePage {
     struct Line: Equatable {
         var text: String
@@ -320,12 +322,10 @@ enum NotePage {
     static func draw(_ text: String, kind: String) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        format.opaque = true
+        format.opaque = false
         format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: page, format: format).image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: page))
-            let ink = UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
+        return UIGraphicsImageRenderer(size: page, format: format).image { _ in
+            let ink = UIColor.black
             var y: CGFloat = 10
             for line in lines(text, kind: kind) {
                 y += line.gap
@@ -345,6 +345,7 @@ enum NotePage {
                 y += box.height
             }
         }
+        .withRenderingMode(.alwaysTemplate)
     }
 
     /// The desktop's sheetLines: enough Markdown for a page this small.
@@ -672,7 +673,9 @@ struct SheetLabel: View {
     static func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
 }
 
-/// The sheet itself: paper, in the light the page has.
+/// The sheet itself: paper, in the light the page has. A note is set in the
+/// page's own paper and ink, dark on a dark page; a PDF, a document and a
+/// picture look the way they were made, a little dimmed there.
 struct SheetPaper: View {
     let face: FileFace?
     let kind: String
@@ -686,6 +689,8 @@ struct SheetPaper: View {
         let video = ChatFilePart.isVideoName("x." + kind)
         let shape = RoundedRectangle(cornerRadius: video ? 6 : 3, style: .continuous)
         let dark = scheme == .dark
+        let note = FileFaces.notes.contains(kind)
+        let stock = note ? Theme.Surface.paper : Color.white
         ZStack {
             // Until the page is here: the place it will lie in.
             Theme.Text.primary.opacity(0.05)
@@ -696,12 +701,14 @@ struct SheetPaper: View {
             if let image = face?.image {
                 Image(uiImage: image)
                     .resizable()
-                    .overlay { Color.black.opacity(dark ? 0.1 : 0) }
+                    .foregroundStyle(Theme.Text.primary)
+                    .background(note ? stock : .clear)
+                    .overlay { Color.black.opacity(dark && !note ? 0.1 : 0) }
                     .transition(.opacity)
                 if video, !loading { PlayMark() }
             }
             if loading {
-                (face?.image == nil ? Color.clear : Color.white.opacity(0.6)).overlay { Spinner(size: .small) }
+                (face?.image == nil ? Color.clear : stock.opacity(0.6)).overlay { Spinner(size: .small) }
                     .transition(.opacity)
             }
         }
@@ -713,7 +720,7 @@ struct SheetPaper: View {
             // Two shadows, a sheet's own edge and the desk's: only paper
             // that is there throws them.
             if face?.image != nil {
-                shape.fill(Color.white)
+                shape.fill(stock)
                     .shadow(color: .black.opacity(dark ? 0.35 : 0.06), radius: 1.5, y: 1)
                     .shadow(color: .black.opacity(dark ? 0.3 : 0.08), radius: 6, y: 3)
             }

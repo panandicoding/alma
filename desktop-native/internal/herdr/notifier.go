@@ -2,7 +2,9 @@ package herdr
 
 import (
 	"context"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -375,16 +377,11 @@ func (n *Notifier) Stop() {
 }
 
 func (n *Notifier) countBadge() {
-	n.mu.Lock()
-	stores := make(map[string]*Store, len(n.stores))
-	for k, v := range n.stores {
-		stores[k] = v
-	}
-	n.mu.Unlock()
 	total := 0
-	for id, s := range stores {
-		a := n.reg.Activity(id).State()
-		total += AttentionCount(s.State().Snapshot, &a)
+	hosts := n.meshHosts()
+	tellers := MeshTellersOf(hosts)
+	for i, h := range hosts {
+		total += attentionCount(h.State, func(p *Pane) bool { return tellers.Elsewhere(i, p) })
 	}
 	n.mu.Lock()
 	changed := total != n.last
@@ -393,6 +390,35 @@ func (n *Notifier) countBadge() {
 	if changed && n.badge != nil {
 		n.badge(total)
 	}
+}
+
+// meshHosts is the computers watched, this one first and the rest always in
+// the same order.
+func (n *Notifier) meshHosts() []MeshHost {
+	n.mu.Lock()
+	stores := maps.Clone(n.stores)
+	n.mu.Unlock()
+	ids := slices.Sorted(maps.Keys(stores))
+	if i := slices.Index(ids, LocalHostID); i > 0 {
+		ids = slices.Insert(slices.Delete(ids, i, i+1), 0, LocalHostID)
+	}
+	out := make([]MeshHost, len(ids))
+	for i, id := range ids {
+		st := stores[id].State()
+		out[i] = MeshHost{id, &st}
+	}
+	return out
+}
+
+// told is panes, changed on hostID, without those another computer tells of.
+func (n *Notifier) told(hostID string, panes []Pane) []Pane {
+	if len(panes) == 0 {
+		return nil
+	}
+	hosts := n.meshHosts()
+	tellers := MeshTellersOf(hosts)
+	at := slices.IndexFunc(hosts, func(h MeshHost) bool { return h.ID == hostID })
+	return slices.DeleteFunc(panes, func(p Pane) bool { return at >= 0 && tellers.Elsewhere(at, &p) })
 }
 
 func (n *Notifier) watch(hostID string, store *Store) func() {
@@ -439,6 +465,7 @@ func (n *Notifier) watch(hostID string, store *Store) func() {
 			}
 		}
 		mu.Unlock()
+		moves, fire = n.told(hostID, moves), n.told(hostID, fire)
 		for _, p := range moves {
 			m := Move{HostID: hostID, PaneID: p.ID, Now: p.AgentStatus}
 			if p.AgentStatus != StatusDone {

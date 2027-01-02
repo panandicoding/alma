@@ -208,7 +208,8 @@ type Runtime struct {
 	// is what agy's task panels last said (ongoing.go).
 	Ongoing  *herdrtranscript.OngoingScan
 	agyCrons agyCronScreens
-	// agyQueue is the messages waiting in agy's panes (agy_queue.go).
+	// agyQueue is the messages waiting in the panes of agents that tell of
+	// them on their screens (agy_queue.go, codex_queue.go).
 	agyQueue agyQueues
 	// gate: no message goes into a pane whose queue is being taken back
 	// (queue_take.go).
@@ -468,7 +469,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		}
 	}
 	r.Calls.Prompted = func(pane, text string) {
-		if p := r.PaneSession(pane); p != nil && (p.Val("agent") == "agy" || p.Val("agent") == "claude") {
+		if p := r.PaneSession(pane); p != nil && (p.Val("agent") == "agy" || p.Val("agent") == "claude" || p.Val("agent") == "codex") {
 			r.agyQueue.prompted(pane, text, r.o.Now())
 		}
 		if o.TabPrompted != nil {
@@ -580,6 +581,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		},
 	})
 	r.Resume.ClearHealth = r.Sources.Readers.ClearHealth
+	r.Calls.ForgetScreen = r.Sources.Readers.ClearHealth
 	r.Resume.Load()
 	r.SchedSends.Load()
 	namers := SessionNamersOptions{Call: oldCall, Now: r.o.Now, After: r.o.After}

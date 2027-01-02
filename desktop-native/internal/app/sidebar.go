@@ -535,9 +535,7 @@ func (a *App) threadRow(c *ui.Context, p *theme.Palette, t *api.Thread, collapse
 			kids := a.leadHub().nest.kids[id]
 			if kids > 0 { // lead_nest.go: a lead folds its threads
 				arrow = func() {
-					var over bool
-					foldClicked, over = a.sbNestFold(c, id, kids, fg)
-					show = a.sbFoldStill(id, over, show)
+					foldClicked = a.sbNestFold(c, id, kids, fg)
 				}
 			}
 
@@ -581,8 +579,9 @@ func (a *App) threadRow(c *ui.Context, p *theme.Palette, t *api.Thread, collapse
 					}
 					box.Basis(w)
 				}
-				m1TitleDecorate(c, p, tt, id, title, false, false)                      // m1_title.go: thinking shimmer, typewriter caret
-				lit = a.sbLamp(c, p, row, tt, id, fg, active || sideActive || menuOpen) // sidebar_lamp.go
+				sbFoldRoom(box, arrow, a.sbRowActsW(t), a.sbRowEndW(t, jump, show, hovered)) // lead_nest.go
+				m1TitleDecorate(c, p, tt, id, title, false, false)                           // m1_title.go: thinking shimmer, typewriter caret
+				lit = a.sbLamp(c, p, row, tt, id, fg, active || sideActive || menuOpen)      // sidebar_lamp.go
 				lit.lightAll(marks...)
 				a.gwcRedact(tt, fg, gwcBar)
 				if !menuOpen && !(a.sb.sz.rowOpen && a.sb.sz.rowMenu == id) { // a menu over the row: no card beside it
@@ -697,6 +696,44 @@ func (a *App) sbCommitRename(id, title string) {
 		a.sbTouch()
 	}
 	a.sbUpdateThread(id, map[string]any{"title": s, "skipUpdatedAt": true})
+}
+
+// sbDeleteW is how wide deleteButton is, until a click asks for the second.
+const sbDeleteW = 14 + 2*3.25
+
+// sbRowActsW is the room Snooze, Archive and Delete take at the end of a row
+// of the plain list, from the title to the row's edge.
+func (a *App) sbRowActsW(t *api.Thread) float32 {
+	_, _, _, denGap := p1DenRow()
+	if a.sbInSplit(t.ID) { // its one button lies over the row's end
+		return denGap + 6 + sbHeadEnd
+	}
+	var n float32
+	if !sbIsCron(t) {
+		n++
+	}
+	if a.ux38CanArchive(t) || a.sbBusy(t.ID) { // at work it has none, and ends where it will
+		n++
+	}
+	return n*(denGap+22) + denGap + sbDeleteW + sbRowBtnEnd
+}
+
+// sbRowEndW is the same room as the row stands now: what threadRow puts
+// there.
+func (a *App) sbRowEndW(t *api.Thread, jump int, show, hovered bool) float32 {
+	_, _, _, denGap := p1DenRow()
+	split := !a.sbBusy(t.ID) && a.sbInSplit(t.ID)
+	switch {
+	case jump > 0:
+		return denGap + 30 + sbHeadEnd
+	case a.sbBusy(t.ID):
+		return denGap + 12 + sbHeadEnd
+	case show && !split:
+		return a.sbRowActsW(t)
+	case a.threadUnread(t.ID) && !(split && hovered):
+		return denGap + 6 + sbHeadEnd
+	}
+	return sbHeadEnd
 }
 
 // deleteButton is ThreadDeleteButton: the first click arms it into a red

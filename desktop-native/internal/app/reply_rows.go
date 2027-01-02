@@ -330,31 +330,3 @@ func replyFileSized(place, path string) string {
 	}
 	return place + " · " + w1FormatBytes(n)
 }
-
-var replyIcArchive = lucide(`<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>`)
-
-// replyFileGlyph is the mark of a file in a reply: what kind of thing it is
-// in one thin line, as a name in the text has it. The colours of the file
-// tree's icons tell files apart in a list of many; here they would be the
-// loudest thing in the answer.
-func replyFileGlyph(path string, dir bool) *ui.SVG {
-	switch msgFileKind(path) {
-	case "image":
-		return luImage
-	case "folder":
-		if dir || msgExt(path) == "" {
-			return luFolder
-		}
-		return replyIcArchive
-	}
-	if dir {
-		return luFolder
-	}
-	return icFile
-}
-
-func replyFileMark(c *ui.Context, p *theme.Palette, path string, dir bool) func() {
-	return func() {
-		ui.Icon(c, replyFileGlyph(path, dir)).Size(replyMark-1, replyMark-1).TextColor(p.MutedForeground)
-	}
-}

@@ -210,3 +210,18 @@ func TestBotNewTopic(t *testing.T) {
 		t.Fatalf("also asked %q", <-asked)
 	}
 }
+
+// The mark that folds a bot's topics stays where it is as New topic comes
+// out at the row's end, after a name too long for the row too.
+func TestBotTopicsFoldStill(t *testing.T) {
+	a, tt, _ := botTopicsApp(t)
+	for _, name := range []string{"Writer bot", "The bot that writes, edits and files the long stories of the week"} {
+		for i := range a.bots.bots {
+			if a.bots.bots[i].ID == "b1" {
+				a.bots.bots[i].Name = name
+			}
+		}
+		a.sbTouch()
+		sfaStill(t, a, tt, name, "Hide its topics", botNewTopicLabel())
+	}
+}

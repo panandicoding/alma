@@ -37,7 +37,7 @@ func (p *rtcPeer) hear(tr *webrtc.TrackRemote, sound *liveSound) {
 			continue
 		}
 		if s := dec.decode(pkt.SequenceNumber, pkt.Payload); len(s) > 0 {
-			play.push(s)
+			play.push(s, sound.gain())
 		}
 	}
 }

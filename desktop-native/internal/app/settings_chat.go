@@ -46,6 +46,7 @@ func init() {
 		"chat.autoSuggestions.enabled":        true,
 		"chat.showNewChatSuggestions":         true,
 		"chat.incognitoByDefault":             false,
+		sideChatRunPath:                       false,
 		"chat.followUpBehavior":               "queue",
 		"chat.agentFollowUpBehavior":          "agent",
 		"tools.hashlineEdit":                  false,

@@ -214,6 +214,21 @@ struct ComposerView: View {
             items.append(AttachMenuItem(title: String(localized: "Change Model"), image: "cpu", subtitle: subtitle.isEmpty ? nil : subtitle) {
                 showModelPicker = true
             })
+            // The rest of what the tools row has in any other chat: without
+            // it the same conversation could do less from Alma's face than
+            // from the chat list (GitHub: #1815).
+            if let info = currentModel, info.reasoning {
+                items.append(AttachMenuItem(title: String(localized: "Thinking effort"), image: "brain",
+                                            subtitle: ModelPickerView.label(effort),
+                                            children: ComposerEffortButton.rows(levels: ModelPickerView.levels(info), selection: effort,
+                                                                                onDefault: nil, onSelect: pickEffort)))
+            }
+            if let permission {
+                items.append(AttachMenuItem(title: String(localized: "Permission mode"), image: permission.mode.symbol,
+                                            subtitle: permission.mode.label, disabled: !app.status.isOnline,
+                                            children: permission.items()))
+            }
+            items.append(AttachMenuItem(title: String(localized: "Skills"), image: "sparkles", action: openSkills))
         }
         items.append(AttachMenuItem(title: String(localized: "Photos & Videos"), image: "photo.on.rectangle",
                                     disabled: !hasVision, startsGroup: true) { showPhotos = true })
@@ -240,15 +255,20 @@ struct ComposerView: View {
         }
         return items
     }
+    private func pickEffort(_ level: String) {
+        app.reasoningEffort = level
+        if let id = model.settingId { Task { await app.setThreadEffort(id, to: level) } } else { model.applyEffort(level) }
+    }
+    private func openSkills() {
+        Haptics.selection()
+        if text.isEmpty { setText("/") }
+        requestFocus()
+    }
     /// More, effort and the model on the left after +, the context ring
     /// right before send.
     @ViewBuilder private var toolsRow: some View {
         ComposerMoreButton(items: {
-            var items = [AttachMenuItem(title: String(localized: "Skills"), image: "sparkles") {
-                Haptics.selection()
-                if text.isEmpty { setText("/") }
-                requestFocus()
-            }]
+            var items = [AttachMenuItem(title: String(localized: "Skills"), image: "sparkles", action: openSkills)]
             if var rest = more?(), !rest.isEmpty {
                 rest[0].startsGroup = true
                 items += rest
@@ -261,10 +281,7 @@ struct ComposerView: View {
                 .layoutValue(key: ComposerBarLayout.Leading.self, value: true)
         }
         if let info = currentModel, info.reasoning {
-            ComposerEffortButton(levels: ModelPickerView.levels(info), selection: effort, open: $toolMenuOpen) { level in
-                app.reasoningEffort = level
-                if let id = model.settingId { Task { await app.setThreadEffort(id, to: level) } } else { model.applyEffort(level) }
-            }
+            ComposerEffortButton(levels: ModelPickerView.levels(info), selection: effort, open: $toolMenuOpen, onSelect: pickEffort)
             .layoutValue(key: ComposerBarLayout.Leading.self, value: true)
             .layoutValue(key: ComposerBarLayout.Yields.self, value: true)
         }

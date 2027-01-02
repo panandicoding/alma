@@ -9,13 +9,17 @@ import SwiftUI
 /// none, or an Alma too old for it), opened on that page.
 /// ALMA_DEV_THREADS_OPEN=<id>: that chat open, with a conversation;
 /// ALMA_DEV_CONTEXT=<percent>: with models and its context that full.
+/// ALMA_DEV_THREADS_PERSONAL=1: that chat drawn as Alma's own.
 struct DevThreadsSurface: View {
     @AppEnvironment private var app
     @State private var ready = false
 
     var body: some View {
         Group {
-            if ready { ThreadsView() } else { Color.clear }
+            if ready {
+                ThreadsView()
+                    .environment(\.personalChat, ProcessInfo.processInfo.environment["ALMA_DEV_THREADS_PERSONAL"] == "1")
+            } else { Color.clear }
         }
         .onAppear {
             // ALMA_DEV_THREADS_MODELS=<n>: as many models as an account lists

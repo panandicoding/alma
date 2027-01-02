@@ -287,8 +287,11 @@ func (a *App) sbBotsGroups(c *ui.Context, p *theme.Palette) {
 			title = T("bots.sidebar.botsWithNew", "Bots ({{count}} new)", "count", n)
 		}
 		bots := a.sbBotsListed()
-		open := a.sbBotsHeader(c, p, "bots", title, true, len(bots) == 0)
+		open := a.sbBotsHeader(c, p, "bots", title, true)
 		a.sbBotsRows(c, "bots", open, func() {
+			if len(bots) == 0 {
+				a.sbBotsNone(c, p)
+			}
 			for _, bot := range bots {
 				active := bot.DmThreadID != nil && *bot.DmThreadID != "" && a.current == *bot.DmThreadID
 				row := a.sbBotsRow(c, p, "sb-bot-"+bot.ID, bot.Name, active)
@@ -333,7 +336,7 @@ func (a *App) sbBotsGroups(c *ui.Context, p *theme.Palette) {
 		if len(a.bots.rooms) == 0 {
 			return
 		}
-		open = a.sbBotsHeader(c, p, "rooms", T("bots.sidebar.rooms", "Rooms"), false, false)
+		open = a.sbBotsHeader(c, p, "rooms", T("bots.sidebar.rooms", "Rooms"), false)
 		a.sbBotsRows(c, "rooms", open, func() {
 			for _, r := range a.bots.rooms {
 				room := r
@@ -365,13 +368,42 @@ func (a *App) sbBotsRows(c *ui.Context, key string, open bool, rows func()) {
 	})
 }
 
+// sbBotsNone is what Bots holds while it lists no bot: the ones waiting for
+// a yes, if any, and New bot. Each opens Settings → Bots by its name; the
+// header itself only folds.
+func (a *App) sbBotsNone(c *ui.Context, p *theme.Palette) {
+	row := func(key, label string, icon *ui.SVG) bool {
+		b := a.sbBotsRow(c, p, key, label, false)
+		fg := p.MutedForeground.Alpha(0.75)
+		if b.Hovered() {
+			fg = p.Foreground
+		}
+		fg = fadeColor(b, fgKey{}, fg, hoverDuration)
+		b.Children(func() {
+			ui.Box(c).Size(16, 16).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icon).Size(13, 13).TextColor(fg)
+			})
+			sbBotsRowText(c, p, label, false).TextColor(fg)
+		})
+		return b.Clicked()
+	}
+	T := i18n.T
+	if len(a.bots.proposals) > 0 && row("sb-bots-proposed", T("settings.bots.proposals", "Proposed bots"), bpIBot) {
+		a.showSettings("bots", "")
+	}
+	if row("sb-bots-new", T("settings.bots.newBot", "New bot"), sbIPlus) {
+		pageState[botsSettingsState](&a.sw, "bots").newOpen = true
+		a.showSettings("bots", "")
+	}
+}
+
 // sbBotsHeader draws a group's header, Manage after Bots', and reports
-// whether the group is open; a click folds or opens it. Under the pointer
-// a + shows before Manage (or at Rooms' end): New room, whose popover
-// drops from the header (bots_newroom.go). A group with nothing to list
-// (empty) stays folded, and a click opens its settings.
-func (a *App) sbBotsHeader(c *ui.Context, p *theme.Palette, key, title string, manage, empty bool) bool {
-	open := !empty && a.sbBotsOpen(key)
+// whether the group is open; a click folds or opens it, whatever it holds:
+// with no bot to list it opened Settings, under an arrow that said it
+// unfolds. Under the pointer a + shows before Manage (or at Rooms' end):
+// New room, whose popover drops from the header (bots_newroom.go).
+func (a *App) sbBotsHeader(c *ui.Context, p *theme.Palette, key, title string, manage bool) bool {
+	open := a.sbBotsOpen(key)
 	// Laid out as every group's header (sidebar_head.go), so Bots reads as
 	// one more group of the list, not a smaller label over it (Discord:
 	// WuSix).
@@ -384,12 +416,8 @@ func (a *App) sbBotsHeader(c *ui.Context, p *theme.Palette, key, title string, m
 	row.Children(func() {
 		hdr := ui.ButtonBase(c.Key("sb-bots-toggle-" + key)).Height(sbHeadH()).Radius(mgRowRadius).PaddingStart(sbHeadPad()).AlignItems(ui.Center).Justify(ui.Start).Grow(1).MinWidth(0).Label(title)
 		if hdr.Clicked() {
-			if empty {
-				a.showSettings("bots", "")
-			} else {
-				open = !open
-				a.sbBotsSetOpen(key, open)
-			}
+			open = !open
+			a.sbBotsSetOpen(key, open)
 		}
 		hdr.Children(func() {
 			icon := bpIBot
@@ -412,6 +440,9 @@ func (a *App) sbBotsHeader(c *ui.Context, p *theme.Palette, key, title string, m
 	return open
 }
 
+// sbBotsRowGap is the gap between what stands in such a row.
+const sbBotsRowGap = 7
+
 // sbBotsRow is a bot's or a room's row under its header, laid out as a
 // chat under its project: inset past the guide rule, 28 tall, the open
 // one in a chat's selected look, so their capsules share one left edge
@@ -420,7 +451,7 @@ func (a *App) sbBotsRow(c *ui.Context, p *theme.Palette, key, label string, acti
 	var row ui.Element
 	ui.Box(c.Key(key+"-box")).Padding(0, 0, 1, sbHeadInset()).Children(func() {
 		sbHeadRule(c, p, 0)
-		row = ui.ButtonBase(c.Key(key)).FillWidth().Height(28).PaddingStart(sbNavSubPad).PaddingEnd(sbHeadEnd).Gap(7).AlignItems(ui.Center).Radius(mgNavSubRadius).Label(label)
+		row = ui.ButtonBase(c.Key(key)).FillWidth().Height(28).PaddingStart(sbNavSubPad).PaddingEnd(sbHeadEnd).Gap(sbBotsRowGap).AlignItems(ui.Center).Radius(mgNavSubRadius).Label(label)
 		// The list's sliding pill lives in the projects' track, which
 		// this row is outside of: the open one is filled as the pill
 		// fills a chat under its project (projGlide's wash).
@@ -451,13 +482,17 @@ const sbBotsUIKey = "botsSidebarSections"
 
 // sbBotsOpen is whether the group key is open: as last left, else open
 // when it holds something of the user's (a bot of their own or a
-// proposal; any room).
+// proposal; any room). Bots with none to list waits for a click, unless
+// one is proposed.
 func (a *App) sbBotsOpen(key string) bool {
 	if open, ok := a.sbBotsKept(key); ok {
 		return open
 	}
 	if key == "rooms" {
 		return len(a.bots.rooms) > 0
+	}
+	if len(a.sbBotsListed()) == 0 {
+		return len(a.bots.proposals) > 0
 	}
 	return a.botsHasExtras()
 }

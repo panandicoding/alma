@@ -9,6 +9,7 @@ package app
 // rail (artifacts_rail.go). Retro themes keep their centred title band.
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,6 +31,41 @@ const (
 )
 
 type tbStripOpKey struct{}
+
+// tbWordsInk is how far over the baseline the middle of the words stands,
+// in ems: capitals, figures and CJK characters alike.
+const tbWordsInk = .365
+
+// tbWordsNudge is the margins over and under the strip's words of size fs
+// that set them on the icons' centre line in the interface's font. A font's
+// ascent and a line's leading are rounded to whole points, as in a browser,
+// so words of 13 points sat right in the system's font and those of 12.5
+// beside them rode .75 over the icons, and other fonts the other way round
+// (X: LockUrLep).
+func (a *App) tbWordsNudge(c *ui.Context, fs float32) (top, bottom float32) {
+	set, _ := a.uiSSetting("fontFamily").(string)
+	own := cgRootFont(c, set)
+	lang, family := cgDocFont(own)
+	if family == "" {
+		if family = own; family == "" {
+			family = c.Theme().Font
+		}
+	}
+	m := ui.Font{Family: family, Size: fs, Lang: lang}.Metrics()
+	up := float32(math.Round(float64(m.Ascent)))
+	down := float32(math.Round(float64(m.Descent)))
+	const line = cvCrumbFs * cvCrumbLH
+	base := up + float32(math.Floor(float64(line-up-down)/2)) - line/2 // the baseline, from the line's middle
+	// A centred child moves by half its margin. Under a quarter point
+	// there is nothing to see.
+	switch d := tbWordsInk*fs - base; {
+	case d >= .25:
+		return 2 * min(d, 2), 0
+	case d <= -.25:
+		return 0, 2 * min(-d, 2)
+	}
+	return 0, 0
+}
 
 // tbStripRects is where the strip's tool buttons were last laid out, in
 // order, the "…" button last: the e2e harness clicks them
@@ -245,7 +281,7 @@ func (a *App) tbStripEnd() float32 {
 		end = max(end, r)
 	}
 	if rr, ok := a.srcResRight(); ok {
-		end = max(end, rr+22.75+8)
+		end = max(end, rr+a.srcResW()+8)
 	}
 	return end
 }
@@ -262,6 +298,7 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 	bot := a.botTitled(t.ID)          // its face and name alone, as a messenger's header
 	topicOf := a.botTopicFor(t.ID)    // the bot whose topic it is
 	room := a.botRoomFor(t.ID) != nil // so is a room: its project is where the bots work, not where it is
+	top, bottom := a.tbWordsNudge(c, cvCrumbFs)
 	row := ui.Row(c.Key("cv-crumb")).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(6)
 	qq2006TabStyle(row)
 	row.Children(func() {
@@ -269,7 +306,7 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 			ui.Image(c, qqSprites().buddy).Size(14, 14).Shrink(0)
 		}
 		if topicOf != nil && proj { // a bot's topic: the bot, then the topic
-			a.cvCrumbBot(c, p, topicOf) // bots_topics.go
+			a.cvCrumbBot(c, p, topicOf, top, bottom) // bots_topics.go
 		} else if ws := a.threadProjectWS(t.ID); ws != nil && !pers && bot == nil && !room && proj {
 			name := sbWsName(ws)
 			label := sbShowInProjectLabel()
@@ -283,7 +320,7 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 			b.Transition(colorFade(hoverDuration))
 			fg = fadeColor(b, fgKey{}, fg, hoverDuration)
 			b.Children(func() {
-				a.gwcRedact(ui.Text(c, name).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(fg).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0), fg, gwcBar)
+				a.gwcRedact(ui.Text(c, name).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(fg).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0).Margin(top, 0, bottom, 0), fg, gwcBar)
 			})
 			mrTipBase(c, b, "cv-crumb-proj", .5, 0, 0, -slide, func(tip ui.Element) {
 				tbTipLook(c, p, tip, b, label, "")
@@ -291,11 +328,11 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 			if b.Clicked() {
 				a.sbReveal(t.ID, true) // sb_reveal.go
 			}
-			ui.Text(c, "/").FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(p.MutedForeground.Alpha(.5)).Shrink(0)
+			ui.Text(c, "/").FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(p.MutedForeground.Alpha(.5)).Shrink(0).Margin(top, 0, bottom, 0)
 		}
 		if pers {
 			ui.Text(c, persName()).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).FontWeight(500).TextColor(p.Foreground).
-				MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
+				MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0).Margin(top, 0, bottom, 0)
 			return
 		}
 		if bot != nil {
@@ -306,7 +343,7 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 			}
 			botTitleFace(c, p, bot, 18, "crumb")
 			a.gwcRedact(ui.Text(c.Key("cv-crumb-title"), bot.Name).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).FontWeight(500).
-				TextColor(p.Foreground).MaxLines(1).Ellipsis("…").Shrink(1000).MinWidth(least), p.Foreground, gwcBar)
+				TextColor(p.Foreground).MaxLines(1).Ellipsis("…").Shrink(1000).MinWidth(least).Margin(top, 0, bottom, 0), p.Foreground, gwcBar)
 			return
 		}
 		if room {
@@ -323,7 +360,7 @@ func (a *App) cvCrumb(c *ui.Context, p *theme.Palette, t *api.Thread, proj, sliv
 			least = min(cvCrumbTitle, natural)
 		}
 		tt := ui.Text(c.Key("cv-crumb-title"), text).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).FontWeight(500).
-			TextColor(p.Foreground).MaxLines(1).Ellipsis("…").Shrink(1000).MinWidth(least)
+			TextColor(p.Foreground).MaxLines(1).Ellipsis("…").Shrink(1000).MinWidth(least).Margin(top, 0, bottom, 0)
 		m1TitleDecorate(c, p, tt, t.ID, title, true, false) // m1_title.go: the pulse while it thinks, the caret
 		a.gwcRedact(tt, p.Foreground, gwcBar)
 	})

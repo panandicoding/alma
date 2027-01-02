@@ -155,6 +155,7 @@ type paletteState struct {
 	searchFailed  bool // ux_palfail.go: the conversation search errored
 	lastHovered   string
 	agentAsk      palAgentAsk // palette_agents.go
+	agentOnce     hdsOnceMemo // hds_once.go
 	set           palSettings // palette_settings.go
 
 	// The project files group (palette_files.go).

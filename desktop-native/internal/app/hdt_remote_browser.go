@@ -167,6 +167,7 @@ func (a *App) hdtBrowserFor(pane *hdtPane, tab int) *hdtBrowserState {
 		}
 		st = &hdtBrowserState{backend: pane.Backend, tab: tab}
 		st.live = herdr.NewBrowserLive(pane.Backend, tab, func() { a.hdtPictureCame(&st.pic, st.said) })
+		st.live.SetVolume(hdtRemoteVolume())
 		s.browsers[pane.HostID] = st
 	}
 	st.seen = s.gen
@@ -265,13 +266,7 @@ func (a *App) hdtRemoteBrowser(c *ui.Context, p *theme.Palette, pane *hdtPane, t
 			})
 			ui.Box(c).Grow(1)
 			if ls.Sound {
-				icon, tip := hdtIconVolume2, i18n.T("herdr.remoteBrowser.mute", "Mute")
-				if ls.Muted {
-					icon, tip = apIVolumeX, i18n.T("herdr.remoteBrowser.unmute", "Unmute")
-				}
-				if z6Title(c, p, hdtGhost(c.Key("rb-sound"), icon, 26, 13, radiusMd, p.MutedForeground, p.Foreground, p.Muted, tip, false), tip).Clicked() {
-					st.live.SetMuted(!ls.Muted)
-				}
+				hdtSoundButton(c, p, hdtBrowserSpeaker(st, ls))
 			}
 			tip := i18n.T("herdr.remoteBrowser.wholeScreen", "Show the whole screen")
 			whole := z6Title(c, p, hdtGhost(c, hdtIconMonitor, 26, 13, radiusMd, p.MutedForeground, p.Foreground, p.Muted, tip, false), tip)

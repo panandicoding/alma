@@ -900,7 +900,7 @@ struct ThreadsView: View {
         // Room for five, and all six are there: the computer's screen and
         // the agents. 340, an iPad's own width for the list, is in here, and
         // the Agents button was nowhere (Discord: Ian).
-        case .five: return !sidebarLike && !duoTabs && [app.hasScreen(), herdrShown, inboxShown].count { $0 } >= 2
+        case .five: return !sidebarLike && !duoTabs && [app.offersScreen(), herdrShown, inboxShown].count { $0 } >= 2
         case .all: return false
         }
     }
@@ -1063,7 +1063,7 @@ struct ThreadsView: View {
                 // switch, the whole page with it. A tab not seen yet holds
                 // an empty stack (an empty page would drop its tab).
                 let homes = duoHomes.keep(shownSide, layout: duo.layout, tabs: duo.tabs)
-                SideTabs(side: duoSide, inbox: inboxShown, alma: !herdrOnly || !duoHerdrTab, herdr: herdrShown, desktop: app.hasScreen(), screen: openTabDesktop) {
+                SideTabs(side: duoSide, inbox: inboxShown, alma: !herdrOnly || !duoHerdrTab, herdr: herdrShown, desktop: app.offersScreen(), screen: openTabDesktop) {
                     ZStack { if homes.contains(.inbox) { duoHome(.inbox) } }
                 } almaPage: {
                     ZStack { if homes.contains(.alma) { duoHome(duoTabs ? .alma : shownSide) } }
@@ -1128,8 +1128,8 @@ struct ThreadsView: View {
                 // A phone: Alma's stack and herdr's, each its own tab. The
                 // bar shows over the lists only: Alma's conversation and
                 // every page pushed over a list have their own foot.
-                let foot = path == (personalHomeShown ? [PersonalRoute.threads] : []) && (herdrShown || app.hasScreen() || inboxShown)
-                PhoneSideTabs(nav: phoneTabs, inbox: inboxShown, alma: !herdrOnly, herdr: herdrShown, herdrUnknown: shownLive == nil, desktop: app.hasScreen(), screen: openTabDesktop) {
+                let foot = path == (personalHomeShown ? [PersonalRoute.threads] : []) && (herdrShown || app.offersScreen() || inboxShown)
+                PhoneSideTabs(nav: phoneTabs, inbox: inboxShown, alma: !herdrOnly, herdr: herdrShown, herdrUnknown: shownLive == nil, desktop: app.offersScreen(), screen: openTabDesktop) {
                     inboxStack
                 } almaPage: {
                     NavigationStack(path: $path) {
@@ -1656,7 +1656,7 @@ struct ThreadsView: View {
             if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // Down the rail the computer is the tab bar's Remote Desktop.
-                if !duoTabs, app.hasScreen() {
+                if !duoTabs, app.offersScreen() {
                     Button {
                         Haptics.selection()
                         desktop = ScreenLiveModel(app: app)
@@ -1939,7 +1939,7 @@ struct ThreadsView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { SettingsBarLabel() }
                     // Down the rail the computer is the tab bar's Remote Desktop.
-                    if !duoTabs, app.hasScreen() {
+                    if !duoTabs, app.offersScreen() {
                         Button {
                             Haptics.selection()
                             desktop = ScreenLiveModel(app: app)
@@ -1956,7 +1956,7 @@ struct ThreadsView: View {
                         .accessibilityLabel("Settings")
                         .accessibilityIdentifier("threadsSettings")
                 }
-                if app.hasScreen() { ToolbarItem(placement: .topBarLeading) { desktopButton } }
+                if app.offersScreen() { ToolbarItem(placement: .topBarLeading) { desktopButton } }
             } else if !split, !sidebarLike {
                 // A phone: one circle a side of the title, so it sits in
                 // the middle. Settings and the computer in one capsule on
@@ -1968,7 +1968,7 @@ struct ThreadsView: View {
                         .accessibilityLabel("Settings")
                         .accessibilityIdentifier("threadsSettings")
                 }
-                if app.hasScreen() {
+                if app.offersScreen() {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             Haptics.selection()

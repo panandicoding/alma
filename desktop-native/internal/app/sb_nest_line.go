@@ -102,9 +102,10 @@ func sbNestUnder(id string, parent map[string]string, over []string) int {
 }
 
 const (
-	sbNestBack  = 10  // a line stands this far before the rows that hang on it
-	sbNestArm   = 8.5 // and reaches this far to them
-	sbNestStem  = 5   // from under the upper row's title to its foot
+	// A line stands under the first letter of the title it hangs from, in
+	// from that row's edge, where the Agents list has its own (hdsLinkX).
+	sbNestTrunk = 13
+	sbNestAir   = 1 // from an arm's end to the row it points at
 	sbNestRound = 5
 )
 
@@ -113,13 +114,16 @@ const (
 // below is the room under it, so that they meet the next row's; mid is the
 // middle of its title; edge is its border, which what stands in it starts
 // inside of. p is the list's palette, not a lit row's own: the lines are on
-// the list's paper.
+// the list's paper, and only there. They start at the foot of the row over
+// them and end short of their own, so that neither's ground, when it is the
+// open one or under the pointer, has a piece of line in it.
 func sbNestLines(c *ui.Context, p *theme.Palette, l sbNestLine, depth int, rowX, gap, below, mid, edge float32) {
 	if !l.on && l.past == 0 {
 		return
 	}
 	ink := p.Foreground.Alpha(0.16)
-	x := func(d int) float32 { return leadNestIndent(d, gap) - sbNestBack - rowX - edge }
+	x := func(d int) float32 { return leadNestIndent(d-1, gap) + sbNestTrunk - rowX - edge }
+	arm := leadNestIndent(1, gap) - sbNestTrunk - sbNestAir
 	below, mid = below+edge, mid-edge
 	for d := 1; d <= leadNestMax; d++ {
 		if l.past&(1<<d) != 0 {
@@ -130,17 +134,17 @@ func sbNestLines(c *ui.Context, p *theme.Palette, l sbNestLine, depth int, rowX,
 		return
 	}
 	above := edge
-	if l.first {
-		above = below + sbNestStem
+	if l.first { // the room between the two rows
+		above = below
 	}
 	if l.last {
-		ui.Box(c.Key("nest-link")).Absolute().Left(x(depth)).Top(-above).Height(above+mid+.5).Width(sbNestArm).
+		ui.Box(c.Key("nest-link")).Absolute().Left(x(depth)).Top(-above).Height(above+mid+.5).Width(arm).
 			BorderWidth(0, 0, 1, 1).BorderColor(ink).Radius(0, 0, 0, sbNestRound).PassThrough()
 		return
 	}
 	// One line each, so that no stretch is drawn twice, darker (hdsTreeLink).
 	ui.Box(c.Key("nest-link-on")).Absolute().Left(x(depth)).Top(-above).Bottom(-below).Width(1).Background(ink).PassThrough()
-	ui.Box(c.Key("nest-link")).Absolute().Left(x(depth) + 1).Top(mid - .5).Height(1).Width(sbNestArm - 1).Background(ink).PassThrough()
+	ui.Box(c.Key("nest-link")).Absolute().Left(x(depth) + 1).Top(mid - .5).Height(1).Width(arm - 1).Background(ink).PassThrough()
 }
 
 type sbNestPastKey struct{ d int }

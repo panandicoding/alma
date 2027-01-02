@@ -1867,6 +1867,9 @@ func New(cfg Config) *Server {
 			}
 			return s.herdrSvc.VerifySentFile(ctx, pane, rawPath)
 		},
+		HerdrSentFar: func(ctx context.Context, pane, rawPath string) (string, func(http.ResponseWriter, *http.Request, string), error) {
+			return s.herdrSvc.SentOnMachine(ctx, pane, rawPath)
+		},
 		Broadcast: func(ctx context.Context, typ string, data any) error {
 			if s.Threads == nil {
 				return nil

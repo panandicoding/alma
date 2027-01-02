@@ -35,6 +35,25 @@ var hdcCodePathRe = lazyre.New(`^(~?[\w@.+-]*(?:/[\w@.+-]+)+|[\w@+-][\w@.+-]*\.[
 // hdcInlineCodeRe is a one-backtick code span.
 var hdcInlineCodeRe = lazyre.New("`([^`\n]+)`")
 
+// hdcCodeOrLinkRe is a code span, or a whole Markdown link, code in its words
+// too.
+var hdcCodeOrLinkRe = lazyre.New("`[^`\n]+`|\\[(?:`[^`\n]*`|[^\\[\\]`\n])*\\]\\((?:<[^>\n]*>|[^)\n]*)\\)")
+
+// hdcReplaceCode is line with each code span through f, but for one that is
+// the words of a link: [`app.dmg`](https://…) already goes somewhere, and a
+// link within it left the outer one as plain brackets.
+func hdcReplaceCode(line string, f func(span string) string) string {
+	if !strings.Contains(line, "](") {
+		return hdcInlineCodeRe.ReplaceAllStringFunc(line, f)
+	}
+	return hdcCodeOrLinkRe.ReplaceAllStringFunc(line, func(m string) string {
+		if m[0] != '`' {
+			return m
+		}
+		return f(m)
+	})
+}
+
 // hdcSplitLoc splits path:line:col or path#L42 into its parts: a
 // Windows path (C:\src\app.ts:42:7) too.
 func hdcSplitLoc(s string) (path string, line, col int) {
@@ -224,7 +243,7 @@ func hdcLinkFilePathsIn(text string, dirs []string, home string) (out string, mi
 			continue
 		}
 		lines[i] = hdcLinkBarePathsIn(line, dirs, home)
-		lines[i] = hdcInlineCodeRe.ReplaceAllStringFunc(lines[i], func(span string) string {
+		lines[i] = hdcReplaceCode(lines[i], func(span string) string {
 			code := span[1 : len(span)-1]
 			inner := fileLinkUnquote(strings.TrimSpace(code))
 			if !hdcCodePathRe.MatchString(inner) && !hdcLoosePath(inner) && !hdcRootedCode(inner) {
@@ -243,7 +262,8 @@ func hdcLinkFilePathsIn(text string, dirs []string, home string) (out string, mi
 
 // hdcRemoteReplyLinked is hdcReplyLinked for a chat on another computer:
 // file-shaped paths in code, quotes or plain text become links without
-// touching this computer's disk.
+// touching this computer's disk. hdcFarReplyLinked (hdc_farlinks.go) then
+// drops those that computer has no file for.
 func hdcRemoteReplyLinked(text string) string {
 	if !strings.ContainsAny(text, "`/\\") {
 		return text
@@ -278,6 +298,11 @@ func hdcRemoteReplyLinked(text string) string {
 // hdcRemoteLinkFilePaths turns file-shaped paths in a remote agent's reply
 // into links that preview in the right sidebar, leaving code blocks alone.
 func hdcRemoteLinkFilePaths(text string) string {
+	return hdcRemoteLinkFilePathsIf(text, func(string) bool { return true })
+}
+
+// hdcRemoteLinkFilePathsIf links only the names want has, each as written.
+func hdcRemoteLinkFilePathsIf(text string, want func(name string) bool) string {
 	if !strings.ContainsAny(text, "`/\\") {
 		return text
 	}
@@ -297,10 +322,10 @@ func hdcRemoteLinkFilePaths(text string) string {
 		if !strings.ContainsAny(line, "`/\\") {
 			continue
 		}
-		lines[i] = hdcLinkPlainPaths(line, hdcRemoteLooksLikeAbsFile)
-		lines[i] = hdcInlineCodeRe.ReplaceAllStringFunc(lines[i], func(span string) string {
+		lines[i] = hdcLinkPlainPaths(line, func(p string) bool { return hdcRemoteLooksLikeAbsFile(p) && want(p) })
+		lines[i] = hdcReplaceCode(lines[i], func(span string) string {
 			inner := hdcRemoteLooksLikeCodeFile(span[1 : len(span)-1])
-			if inner == "" {
+			if inner == "" || !want(inner) {
 				return span
 			}
 			return "[" + span + "](<" + hdcFileScheme + url.PathEscape(inner) + ">)"

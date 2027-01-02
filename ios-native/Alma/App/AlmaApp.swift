@@ -51,6 +51,7 @@ struct AlmaApp: App {
             // the root, so a saved Light or Dark is there from frame one.
             .background(WindowAppearanceAnchor())
             .onAppear {
+                HoldWatch.watch()
                 #if DEBUG
                 // Pair a simulator run without the confirm alert: ALMA_DEV_PAIR=<alma://connect link>.
                 if let raw = ProcessInfo.processInfo.environment["ALMA_DEV_PAIR"], let link = PairingLink.parse(raw) { try? app.pair(with: link) }
@@ -107,6 +108,7 @@ struct AlmaApp: App {
         .commands { AlmaCommands(app: app) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                HoldWatch.watch()
                 AppPresence.becameActive()
                 AppIconStore.shared.refresh()
                 app.resume()
@@ -119,6 +121,7 @@ struct AlmaApp: App {
                 ComposerDrafts.flush()
                 AgentComposerDrafts.flush()
                 AppPresence.wentToBackground()
+                if app.status == .online, let id = app.pairing?.id { LastOnline.note(id) }
                 LaunchGuard.shared.sceneLeft(toBackground: true)
             default: LaunchGuard.shared.sceneLeft(toBackground: false)
             }

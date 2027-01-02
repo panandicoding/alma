@@ -464,6 +464,7 @@ func (a *App) Connect(base string) {
 	sock.OnConnect = func() {
 		a.update(func() {
 			a.connected = true
+			a.msgPicsReconnected() // msg_pic_again.go
 			a.refreshAll()
 			a.openPathFlush()
 			a.rcRoot().updRestoreStep()

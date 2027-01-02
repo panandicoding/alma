@@ -105,7 +105,7 @@ func (a *App) hdcMarkdown(p *theme.Palette) *hdcMd {
 	}
 	derive := func(o *markdown.Options, size, lh float32, fg ui.Color) {
 		msgCopyOptions(o, &s.prose)
-		o.LinkIcon, o.LinkLabel = hdcFileLinkIcon(p.MutedForeground, s.prose.LinkIcon), hdcFileLinkLabel // hdc_filename.go
+		o.LinkIcon, o.LinkLabel = a.hdcFileLinkIcon(p.MutedForeground, s.prose.LinkIcon), hdcFileLinkLabel // hdc_filename.go
 		o.OnLinkClick = click
 		o.CodeLink = codeLink
 		// Emoji draw as Twemoji, as Alma's messages do (pol_twemoji.go),
@@ -956,7 +956,7 @@ func (a *App) hdcAssistant(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, id, t
 		shown := text
 		if ps.sel != nil {
 			if ps.sel.Remote || ps.sel.Machine != "" {
-				shown = hdcRemoteReplyLinked(text)
+				shown = a.hdcFarReplyLinked(ps, text, live) // hdc_farlinks.go
 			} else {
 				shown = hdcReplyLinkedIn(text, a.hdcLinkDirs(ps.sel), hdcHome()) // hdc_filelinks.go; a lead's threads' folders too (lead_filelinks.go)
 			}

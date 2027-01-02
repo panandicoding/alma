@@ -46,7 +46,10 @@ func (a *App) hdsOpenNewWorkspace(sel hdsSel) {
 	if sel.Store == nil {
 		return
 	}
-	s.newWs, s.newWsStore = true, sel.Store
+	s.newWs, s.newWsStore, s.newWsHost = true, sel.Store, ""
+	if sel.Host != nil {
+		s.newWsHost = sel.Host.ID
+	}
 	s.newWsFolder, s.newWsName = "", ""
 	s.newWsAgent = a.hdsFallbackAgent(sel.State.Installed)
 	sel.Store.RefreshAgents()
@@ -472,6 +475,7 @@ func (a *App) hdsNewWorkspaceDialog(c *ui.Context, p *theme.Palette, sel hdsSel)
 	if st == nil {
 		return
 	}
+	sel = a.hdsOnHost(sel, s.newWsHost) // All computers: not the one picked, maybe
 	cancel := func() {
 		switch {
 		case s.browse.naming:
@@ -547,7 +551,11 @@ func (a *App) hdsNewWorkspaceDialog(c *ui.Context, p *theme.Palette, sel hdsSel)
 			})
 			return
 		}
-		g4DlgHeader(c, p, i18n.T("herdr.newWorkspace.title", "New workspace"), "")
+		title := i18n.T("herdr.newWorkspace.title", "New workspace")
+		if a.hdsAllHostsOn(sel) {
+			title = i18n.T("herdr.sidebar.newWorkspaceOn", "New workspace on {{name}}", "name", hdsHostName(sel.Host))
+		}
+		g4DlgHeader(c, p, title, "")
 		ui.Column(c).Gap(11.375).Padding(sgStep6, sgStep16).Children(func() {
 			a.hdsNewWsMachines(c, p, st, sel.Host) // hds_machines.go
 			ui.Column(c).Gap(4.875).Children(func() {

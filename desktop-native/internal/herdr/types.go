@@ -163,6 +163,28 @@ type Pane struct {
 	PermissionMode string
 	// Account is the login its agent runs on; empty on the default one.
 	Account AgentAccount
+	// MachineID is the permanent id of the Herdr Core the terminal lives on,
+	// "" from an older Alma; TerminalID its address, <machine>/t4 for one
+	// of a computer connected through hc (MeshKey).
+	MachineID, TerminalID string
+}
+
+// MeshKey is a terminal wherever it is listed: the core it lives on and its
+// address there.
+type MeshKey struct{ Core, Addr string }
+
+// MeshKey is the pane's, and whether the computer that lists it is the one
+// it lives on. ok is false when its Alma doesn't say: nothing is known to be
+// the same terminal then. The phones' meshKey (AgentModels.swift,
+// AgentModels.kt) is this one.
+func (p *Pane) MeshKey() (k MeshKey, own, ok bool) {
+	if p.MachineID == "" || p.TerminalID == "" {
+		return MeshKey{}, false, false
+	}
+	if _, addr, far := strings.Cut(p.TerminalID, "/"); far {
+		return MeshKey{p.MachineID, addr}, false, true
+	}
+	return MeshKey{p.MachineID, p.TerminalID}, true, true
 }
 
 // PaneUsageLimit mirrors the server's usage_limit pane field.
@@ -385,6 +407,7 @@ func ParseSnapshot(v any) Snapshot {
 			ScheduledSend:  ParseScheduledSend(p["scheduled_send"]),
 			PermissionMode: jstr(p, "permission_mode"),
 			Account:        parseAccount(p["account"]),
+			MachineID:      jstr(p, "machine_id"), TerminalID: jstr(p, "terminal_id"),
 		})
 	}
 	return s

@@ -383,6 +383,17 @@ func (u *AgentUpdates) readVersion(ctx context.Context, env []string, kind strin
 
 // file is the CLI's file on the login shell's PATH.
 func (u *AgentUpdates) file(env []string, kind string) string {
+	if f := u.onPath(env, AgentProgram(kind)); f != "" {
+		return f
+	}
+	if kind == "agy" && u.o.AgyPath != "" && executable(u.o.AgyPath, u.o.GOOS) {
+		return u.o.AgyPath
+	}
+	return ""
+}
+
+// onPath is a program's file on env's PATH, "" for none.
+func (u *AgentUpdates) onPath(env []string, program string) string {
 	delim, exts := ":", []string{""}
 	if u.o.GOOS == "windows" {
 		delim, exts = ";", []string{".exe", ".cmd", ".bat"}
@@ -398,13 +409,10 @@ func (u *AgentUpdates) file(env []string, kind string) string {
 			continue
 		}
 		for _, e := range exts {
-			if f := filepath.Join(d, AgentProgram(kind)+e); executable(f, u.o.GOOS) {
+			if f := filepath.Join(d, program+e); executable(f, u.o.GOOS) {
 				return f
 			}
 		}
-	}
-	if kind == "agy" && u.o.AgyPath != "" && executable(u.o.AgyPath, u.o.GOOS) {
-		return u.o.AgyPath
 	}
 	return ""
 }
@@ -488,13 +496,14 @@ func (u *AgentUpdates) update(kind string) (agentJob, string) {
 	defer cancel()
 	env := u.o.Env(ctx)
 	log := NewLogTail(0)
-	log.Push("$ " + AgentProgram(kind) + " " + strings.Join(up.Args, " "))
 	failed := func(message string) (agentJob, string) {
 		text := log.Text()
 		return agentJob{phase: "failed", err: message, code: ClassifyFailure(text), log: text}, ""
 	}
+	own := "$ " + AgentProgram(kind) + " " + strings.Join(up.Args, " ")
 	file := u.file(env, kind)
 	if file == "" {
+		log.Push(own)
 		log.Push(AgentProgram(kind) + ": command not found")
 		return failed("command not found")
 	}
@@ -504,7 +513,21 @@ func (u *AgentUpdates) update(kind string) (agentJob, string) {
 		page = u.agyPage()
 	}
 	env = withProxyEnv(env, installProxy(ctx, page))
-	err := u.o.Run(ctx, env, file, up.Args, func(s string) { log.Write("out", s) })
+	var err error
+	old, prefix := false, ""
+	if kind == "opencode" {
+		old, prefix = opencodeOld(file, u.o.GOOS)
+	}
+	if old {
+		npm := u.onPath(env, "npm")
+		if prefix == "" || npm == "" {
+			return failed(opencodeMoved)
+		}
+		err = u.moveOpencode(ctx, env, npm, prefix, log)
+	} else {
+		log.Push(own)
+		err = u.o.Run(ctx, env, file, up.Args, func(s string) { log.Write("out", s) })
+	}
 	if err != nil {
 		text := log.Text()
 		message := LastMeaningfulLine(text)

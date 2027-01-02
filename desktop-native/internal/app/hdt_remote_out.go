@@ -50,6 +50,7 @@ type hdtRemoteOut struct {
 	short    int     // picture-in-picture's short edge, in pixels
 	focus    bool    // the keys go there with the first picture drawn
 	bar      bool    // full screen: the way out shows
+	turning  bool    // picture-in-picture: the volume is being dragged
 	keepSeq  int
 }
 
@@ -59,6 +60,13 @@ func (o *hdtRemoteOut) extra() int {
 		return hdtOwnBarH
 	}
 	return 0
+}
+
+// name is the window's title, which its own bar doesn't draw: the Dock's
+// menu, the Window menu and the window switchers list it, where the
+// computer's name alone doesn't say what the window is.
+func (o *hdtRemoteOut) name() string {
+	return o.pane.HostName + " · " + i18n.T("herdr.remoteScreen.desktop", "Remote Desktop")
 }
 
 // hidden is whether nobody can see it: its video drops to the background
@@ -162,7 +170,7 @@ func (a *App) hdtOutOpen(o *hdtRemoteOut) {
 		r := a.hdtOutPlace(o)
 		mac := runtime.GOOS == "darwin"
 		opts := mygo.WindowOptions{
-			Title: o.pane.HostName, X: r.X, Y: r.Y, Width: r.Width, Height: r.Height, UseContentSize: true,
+			Title: o.name(), X: r.X, Y: r.Y, Width: r.Width, Height: r.Height, UseContentSize: true,
 			Content: ui.View(func(c *ui.Context) { a.hdtOutView(c, o) }),
 		}
 		if o.kind == hdtOutPip {
@@ -181,7 +189,7 @@ func (a *App) hdtOutOpen(o *hdtRemoteOut) {
 			}
 		}
 		win := mygo.NewWindow(opts)
-		o.win, o.title = win, o.pane.HostName
+		o.win, o.title = win, o.name()
 		a.gwTrack(win)
 		o.keepRatio(win)
 		if o.kind == hdtOutPip {
@@ -470,9 +478,9 @@ func (a *App) hdtOutView(c *ui.Context, o *hdtRemoteOut) {
 			return
 		}
 	}
-	if o.win != nil && o.title != o.pane.HostName {
-		o.title = o.pane.HostName
-		go o.win.SetTitle(o.title)
+	if name := o.name(); o.win != nil && o.title != name {
+		o.title = name
+		go o.win.SetTitle(name)
 	}
 	st, ls := a.hdtRemoteTick(c, &o.pane)
 	w, h := float32(ls.Width), float32(ls.Height)
@@ -556,7 +564,9 @@ func (a *App) hdtOwnBar(c *ui.Context, p *theme.Palette, o *hdtRemoteOut, st *hd
 		if ready && st.window == 0 {
 			hdtRemoteWorkspaces(c, p, st, ls)
 		}
-		a.hdtSoundButton(c, p, st, ls)
+		if ls.Sound {
+			hdtSoundButton(c, p, hdtScreenSpeaker(st, ls))
+		}
 		btn := func(key string, icon *ui.SVG, tip string) bool {
 			return z6Title(c, p, hdtGhost(c.Key(key), icon, 26, 13, radiusMd, p.MutedForeground, p.Foreground, p.Muted, tip, false), tip).Clicked()
 		}
@@ -612,7 +622,7 @@ func (a *App) hdtOutPicture(c *ui.Context, p *theme.Palette, o *hdtRemoteOut, st
 func (a *App) hdtPipView(c *ui.Context, p *theme.Palette, o *hdtRemoteOut, st *hdtRemoteState, ls herdr.ScreenLiveState, root ui.Element) {
 	st.focused = false // watched, not driven
 	root.Radius(10).Clip().DragWindow()
-	hover := root.Hovered()
+	hover := root.Hovered() || o.turning
 	b := a.hdtRoom(root)
 	if b.W > 0 && b.H > 0 {
 		o.short = int(math.Ceil(float64(min(b.W, b.H) * c.DeviceScale())))
@@ -628,12 +638,7 @@ func (a *App) hdtPipView(c *ui.Context, p *theme.Palette, o *hdtRemoteOut, st *h
 		op := row.AnimateWith(hdtPipCtlKey{}, boolf(hover), 160*time.Millisecond, hdtFullEase)
 		row.Opacity(op).Translate(0, -2*(1-op))
 		row.Children(func() {
-			if ls.Sound {
-				icon, tip := hdtSoundLook(ls.Muted)
-				if a.bpPipBtn(c, "hdt-pip-sound", icon, tip) {
-					a.hdtSetMuted(st, !ls.Muted)
-				}
-			}
+			o.turning = ls.Sound && a.hdtPipSound(c, hdtScreenSpeaker(st, ls), b.W)
 			if a.bpPipBtn(c, "hdt-pip-window", nwIAppWindow, i18n.T("herdr.remoteScreen.newWindow", "Open in New Window")) {
 				a.hdtTakeOut(&o.pane, hdtOutWindow)
 			}
@@ -685,33 +690,6 @@ func (a *App) hdtOutNote(c *ui.Context, p *theme.Palette, pane *hdtPane, o *hdtR
 			}
 		})
 	})
-}
-
-// ---- sound ----
-
-const hdtRemoteMutedPref = "herdr-remote-screen-muted"
-
-func hdtSoundLook(muted bool) (*ui.SVG, string) {
-	if muted {
-		return apIVolumeX, i18n.T("herdr.remoteBrowser.unmute", "Unmute")
-	}
-	return hdtIconVolume2, i18n.T("herdr.remoteBrowser.mute", "Mute")
-}
-
-func (a *App) hdtSetMuted(st *hdtRemoteState, muted bool) {
-	artPrefSet(hdtRemoteMutedPref, muted)
-	st.live.SetMuted(muted)
-}
-
-// hdtSoundButton is the speaker, once that computer has made a sound.
-func (a *App) hdtSoundButton(c *ui.Context, p *theme.Palette, st *hdtRemoteState, ls herdr.ScreenLiveState) {
-	if !ls.Sound {
-		return
-	}
-	icon, tip := hdtSoundLook(ls.Muted)
-	if z6Title(c, p, hdtGhost(c.Key("sound"), icon, 26, 13, radiusMd, p.MutedForeground, p.Foreground, p.Muted, tip, false), tip).Clicked() {
-		a.hdtSetMuted(st, !ls.Muted)
-	}
 }
 
 // hdtHeard is whether host's page, on a window nobody can see now, still

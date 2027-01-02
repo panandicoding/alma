@@ -2070,7 +2070,7 @@ private struct AgentChatView: View {
         .task(id: asking) { await readAsk() }
         .task(id: "\(pane.id)|\(pane.agent ?? "")|\(pane.agentStatus)") { await watchScreenAsk() }
         .task(id: answered) { await watchAnswered() }
-        .task(id: "\(pane.agentStatus == .blocked)|\(subagents.suffix(8).compactMap(\.tool?.id))") { await watchSubagentCalls() }
+        .task(id: "\(pane.agentStatus == .blocked)|\(askableSubagents)") { await watchSubagentCalls() }
         .task(id: "\(app.connectionGeneration)|\(pane.id)|\(pane.sessionID ?? "")|\(pane.agentStatus)") { await readStatusLine() }
         .onChange(of: pane.agentStatus, initial: true) { model.setWorking(pane.agentStatus == .working) }
         .onChange(of: pane.agentStatus) { model.nudge() }
@@ -2407,14 +2407,19 @@ private struct AgentChatView: View {
         return AgentPlan.fromTodos(model.todos) ?? AgentPlan.latest(in: model.items)
     }
 
-    /// Subagents still at work in this turn, oldest first.
-    private var subagents: [HerdrChatItem] {
+    /// Subagents still at work in this turn, oldest first, each followed by
+    /// the ones it started.
+    private var subagents: [SubagentNode] {
         #if DEBUG
         // Subagents at work for a simulator run: ALMA_DEV_SUBAGENTS=3.
-        if let n = ProcessInfo.processInfo.environment["ALMA_DEV_SUBAGENTS"].flatMap(Int.init) { return HerdrChatItem.devSubagents(n) }
+        if let n = ProcessInfo.processInfo.environment["ALMA_DEV_SUBAGENTS"].flatMap(Int.init) { return SubagentNode.rows(own: HerdrChatItem.devSubagents(n), nested: []) }
         #endif
-        return model.items.filter(\.isRunningSubagent)
+        return SubagentNode.rows(own: model.items.filter(\.isRunningSubagent), nested: model.nestedSubagents)
     }
+
+    /// The newest ones that may be asking the person something: one that
+    /// waits for its own asks nothing.
+    private var askableSubagents: [String] { subagents.filter { !$0.waiting }.suffix(8).map(\.id) }
 
     /// The latest turn's tool calls with no result yet: a question waiting
     /// for its answer, a command for its permission.
@@ -2427,7 +2432,7 @@ private struct AgentChatView: View {
     /// transcript, not the pane's, and the screen draws it cut short, with
     /// a panel beside it running into its rows.
     private func watchSubagentCalls() async {
-        let ids = subagents.suffix(8).compactMap(\.tool?.id)
+        let ids = askableSubagents
         let backend = agents.backend
         guard pane.agentStatus == .blocked, !ids.isEmpty else {
             subagentCalls = []
@@ -2513,7 +2518,7 @@ private struct AgentChatView: View {
         while !Task.isCancelled {
             if let screen = try? await agents.screen(pane, ansi: false) {
                 guard !Task.isCancelled else { return }
-                let next = PendingPrompt.screenAsks(screen)
+                let next = PendingPrompt.screenAsks(screen, codex: pane.agent == "codex")
                 if next != screenAsks { screenAsks = next }
             }
             try? await Task.sleep(for: .milliseconds(1500))
@@ -3687,7 +3692,7 @@ private struct PromptContextView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if context.raw == nil || !context.title.isEmpty {
+            if !context.title.isEmpty || context.raw == nil && !context.untitled {
                 Text(context.title.isEmpty ? String(localized: "Command") : context.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.Text.secondary)
@@ -4132,7 +4137,7 @@ private struct AgentPromptBanner: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .layoutValue(key: PromptCardScrolls.self, value: 2)
                 if editing == nil, let label = prompt.submitLabel ?? (prompt.submitsByEnter ? String(localized: "Submit") : nil) {
-                    submitButton(label, in: prompt, ready: prompt.options.contains { o in
+                    submitButton(label, in: prompt, ready: prompt.submitEmpty || prompt.options.contains { o in
                         guard let sc = o.checked else { return false }
                         return pendingChecks[o.number] ?? sc
                     })
@@ -4364,16 +4369,16 @@ private struct AgentPromptBanner: View {
         }
     }
 
-    /// Esc, as the dialog's key hints offer: it goes at once, and comes back
-    /// saying why if the key doesn't reach the Mac.
+    /// Esc, as the dialog's key hints offer, or the keys that leave it: it
+    /// goes at once, and comes back saying why if the key doesn't reach the Mac.
     private func dismiss(_ seen: PendingPrompt) {
         Haptics.selection()
         onAnswer(seen)
         Task {
             var reason: String?
-            guard await confirm(seen, failed: { reason = $0 }) != nil else { return onNotSent(reason) }
+            guard let now = await confirm(seen, failed: { reason = $0 }) else { return onNotSent(reason) }
             do {
-                try await agents.sendKeys(pane, ["esc"])
+                try await send(now.cancelKeys ?? [["esc"]])
             } catch {
                 Haptics.notify(.error)
                 onNotSent(error.localizedDescription)
@@ -6233,15 +6238,30 @@ struct AgentCommand: Identifiable, Equatable {
             AgentCommand("compact", String(localized: "Summarize the conversation to free up context")),
             AgentCommand("clear", String(localized: "Start a new conversation")),
             AgentCommand("model", String(localized: "Choose the model")),
-            AgentCommand("review", String(localized: "Review a pull request")),
+            AgentCommand("effort", String(localized: "Set how hard the model thinks"), hint: "<level>"),
             AgentCommand("context", String(localized: "Show how much context is used")),
+            AgentCommand("usage", String(localized: "Show usage and limits")),
+            AgentCommand("code-review", String(localized: "Review the current changes")),
+            AgentCommand("loop", String(localized: "Run a prompt again and again"), hint: "[interval] <prompt>"),
+            AgentCommand("debug", String(localized: "Find out what goes wrong in this session")),
             AgentCommand("resume", String(localized: "Resume an earlier conversation")),
         ]
         case "codex": [
             AgentCommand("compact", String(localized: "Summarize the conversation to free up context")),
             AgentCommand("new", String(localized: "Start a new conversation")),
             AgentCommand("model", String(localized: "Choose the model")),
+            AgentCommand("fast", String(localized: "Answer faster, for more of your usage")),
+            AgentCommand("permissions", String(localized: "Choose what it may do without asking")),
+            AgentCommand("status", String(localized: "Show the session's configuration and token usage")),
             AgentCommand("review", String(localized: "Review the current changes")),
+            AgentCommand("diff", String(localized: "Show the git diff, new files included")),
+            AgentCommand("plan", String(localized: "Plan before making changes")),
+            AgentCommand("goal", String(localized: "Work until a goal is reached"), hint: "<goal>"),
+            AgentCommand("resume", String(localized: "Resume an earlier conversation")),
+            AgentCommand("fork", String(localized: "Fork the conversation")),
+            AgentCommand("rename", String(localized: "Rename the conversation"), hint: "<name>"),
+            AgentCommand("skills", String(localized: "Use a skill")),
+            AgentCommand("mcp", String(localized: "List MCP tools")),
         ]
         // pi's own (Discord: -。-); those that open a full-screen view in its TUI are left out.
         case "pi": [

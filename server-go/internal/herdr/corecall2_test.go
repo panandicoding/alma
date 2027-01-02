@@ -537,3 +537,34 @@ func TestCoreCall2DraftClearAndCodexNewSession(t *testing.T) {
 		t.Fatalf("expected terminal.label to clear alma.session, got %v", hcCodex.labels)
 	}
 }
+
+// To hc an agent that was at work has started at once: a message Codex kept
+// in its box counted as sent, and the chat dropped it after 20 s
+// (alma-releases#1168).
+func TestCoreCall2BusyCodexKeepsItInItsBox(t *testing.T) {
+	prompt := func(status string, screens ...any) (any, int, error) {
+		hc := &ccall2HC{
+			terminals: []any{obj("address", "t1", "cols", 100.0, "rows", 30.0, "foreground", obj("name", "codex", "argv", []any{"codex"}))},
+			screens:   obj("t1", screens),
+			gets:      map[string]int{},
+			step: obj("send", obj("typed", true, "started", true, "status", status),
+				"onType", obj("t1", obj("screens", []any{codexRuled("", codexEmptyBox)}))),
+		}
+		src := NewCoreSource(hc, CoreSourceOptions{Home: t.TempDir(), Sleep: func(int) {}, Go: func(f func()) { f() }})
+		r, err := src.Call("agent.prompt", obj("target", "hc:t1", "text", "second task"), time.Second)
+		enters := 0
+		for _, c := range hc.calls {
+			if l := asList(c); len(l) > 2 && (l[0] == "type" && l[2] == "\r" || l[0] == "keys") {
+				enters++
+			}
+		}
+		return r, enters, err
+	}
+	held, free := codexRuled("", "› second task"), codexRuled("", codexEmptyBox)
+	if r, n, err := prompt("working", held); err != nil || n != 1 || val(objOf(r), "started") != true {
+		t.Error("kept in the box:", r, n, err)
+	}
+	if r, n, err := prompt("working", free); err != nil || n != 0 || val(objOf(r), "started") != true {
+		t.Error("taken:", r, n, err)
+	}
+}

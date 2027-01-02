@@ -80,7 +80,15 @@ final class AppModel {
     @ObservationIgnored private var refreshingApprovals = false
     @ObservationIgnored private var approvalsRefreshAgain = false
     @ObservationIgnored private var approvalEventsDuringRefresh: [HandoffEvent] = []
-    private(set) var status: ConnectionStatus = .unpaired
+    private(set) var status: ConnectionStatus = .unpaired {
+        didSet {
+            // Both edges: the computer was there now, or up to now.
+            if oldValue == .online || status == .online, let id = pairing?.id { LastOnline.note(id) }
+            if status == .online, trouble != nil { trouble = nil }
+        }
+    }
+    /// Why the link is down, once somebody could tell (GitHub: #1798).
+    private(set) var trouble: LinkTrouble?
     /// The other paired computers: online or not, as the relay last said,
     /// for the device menus and Settings → Your Devices (Discord: jjb).
     private(set) var presence: [String: PairingPresence] = [:]
@@ -469,7 +477,7 @@ final class AppModel {
         // Pairings saved before one computer was known by its id.
         let folded = PairingStore.duplicates(in: pairings, active: pairing?.id)
         if !folded.isEmpty {
-            folded.forEach(PairingStore.remove)
+            PairingStore.fold(folded, in: pairings)
             pairings = PairingStore.loadAll()
         }
         pendingIntent = IntentInbox.takeEarly()
@@ -559,6 +567,18 @@ final class AppModel {
         ScreenWindow.shared.computerSwitched()
     }
 
+    /// Names a paired computer on this phone, connected or not: several of
+    /// one model all say "MacBook Pro" (GitHub: alma-releases#1165). An
+    /// empty name, or its own, gives it its own name back.
+    func rename(_ id: String, to typed: String) {
+        guard let i = pairings.firstIndex(where: { $0.id == id }), !pairings[i].isDemo else { return }
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alias = name.isEmpty || name == pairings[i].ownName ? nil : name
+        PairingStore.setAlias(alias, for: id)
+        pairings[i].alias = alias
+        if pairing?.id == id { pairing?.alias = alias }
+    }
+
     /// Forget the Mac on screen.
     func unpair() {
         if let id = pairing?.id { forget(id) }
@@ -579,6 +599,7 @@ final class AppModel {
         }
         PairingStore.remove(id)
         MacScope.forget(id)
+        LastOnline.forget(id)
         CardShareStore.shared.clear(computer: id)
         InboxCounts.set(nil, for: id)
         pairings = PairingStore.loadAll()
@@ -618,6 +639,7 @@ final class AppModel {
         desktopUpdate = nil
         relaySignIn = nil
         signInBlocks = false
+        trouble = nil
         desktopRestarting = nil
         desktopUpdatePoll?.cancel()
         desktopUpdatePoll = nil
@@ -794,6 +816,13 @@ final class AppModel {
         return pairings.first { $0.id == computer }?.noDisplay != true
     }
 
+    /// Whether the lists offer that screen: a tab, or the button in their
+    /// bar. Hidden in Features to Show (GitHub: #1565), Control Computer in
+    /// the menus still opens it.
+    func offersScreen(on computer: String? = nil) -> Bool {
+        hasScreen(on: computer) && settings.shows(.remoteDesktop)
+    }
+
     /// The API client of the computer a page belongs to (nil for the active Mac).
     func api(on computer: String?) -> AlmaAPI? {
         guard let computer else { return api }
@@ -810,8 +839,8 @@ final class AppModel {
     /// Whether any connected computer has an agent waiting on user input,
     /// without allocating an `AgentFleet` or merging snapshots.
     var anyAgentBlocked: Bool {
-        if agents?.snapshot.anyBlocked == true { return true }
-        return peerAgents.values.contains { $0.available != false && $0.snapshot.anyBlocked }
+        if agents?.anyBlocked == true { return true }
+        return peerAgents.values.contains { $0.available != false && $0.anyBlocked }
     }
 
     /// The computers the agents page lists, the one on screen first: every
@@ -1299,13 +1328,34 @@ final class AppModel {
         } catch {}
     }
 
-    /// While the link is down: asks the relay whether it is the computer's
-    /// sign-in that keeps the phone out, not the network.
-    func checkRelaySignIn() async {
-        guard let pairing, pairing.link.e2e, status != .online else { return }
+    /// While the link is down: whether the phone has a network, and, asked
+    /// at the relay, whether the computer is there or its sign-in keeps the
+    /// phone out.
+    func checkWhyDown() async {
+        guard let pairing, status != .online else { return }
+        let phoneOnline = await LinkTrouble.phoneOnline()
+        // A pairing on the LAN alone has no relay to ask.
+        guard pairing.link.e2e, phoneOnline != false else {
+            guard self.pairing?.id == pairing.id, status != .online, !Task.isCancelled else { return }
+            takeTrouble(phoneOnline: phoneOnline, presence: nil)
+            return
+        }
+        // A network again: dial now, before the relay's answer.
+        if trouble == .phoneOffline { takeTrouble(phoneOnline: phoneOnline, presence: nil) }
         let r = await PairingPresenceProbe.probeWithIdentity(pairing.link)
         guard self.pairing?.id == pairing.id, status != .online, !Task.isCancelled else { return }
         takeRelayAnswer(presence: r.presence, signInExpired: r.signInExpired)
+        takeTrouble(phoneOnline: phoneOnline, presence: r.presence)
+    }
+
+    func takeTrouble(phoneOnline: Bool?, presence: PairingPresence?) {
+        let was = trouble
+        // A relay that didn't answer once takes nothing back.
+        if presence == nil, phoneOnline != false, was == .computerAway { return }
+        let now = LinkTrouble.settle(phoneOnline: phoneOnline, presence: presence, signInBlocks: signInBlocks)
+        if was != now { trouble = now }
+        // It is back: don't sit out what is left of the wait.
+        if LinkTrouble.over(was, phoneOnline: phoneOnline, presence: presence) { retryConnection() }
     }
 
     func takeRelayAnswer(presence: PairingPresence?, signInExpired: Bool) {
@@ -1580,11 +1630,10 @@ final class AppModel {
     private func foldSameComputers() {
         let drop = PairingStore.duplicates(in: pairings, active: pairing?.id)
         guard !drop.isEmpty else { return }
-        for id in drop {
-            Log.app.info("pairing \(id) reaches a computer already paired; folded")
-            PairingStore.remove(id)
-        }
+        for id in drop { Log.app.info("pairing \(id) reaches a computer already paired; folded") }
+        PairingStore.fold(drop, in: pairings)
         pairings = PairingStore.loadAll()
+        if let here = pairings.first(where: { $0.id == pairing?.id }) { pairing?.alias = here.alias }
         syncPeerAgents()
     }
 
@@ -3914,6 +3963,7 @@ extension AppModel {
             }
             for await (id, state, identity) in group {
                 presence[id] = state
+                if state == .online { LastOnline.note(id) }
                 // A LAN pairing names its computer here: one reached over
                 // the relay too folds into a single row.
                 if let identity { learnIdentity(identity, for: id) }
@@ -3929,14 +3979,20 @@ extension AppModel {
             switch status {
             case .online: return String(localized: "Online")
             case .connecting: return String(localized: "Connecting…")
-            case .offline, .unpaired: return String(localized: "Offline")
+            case .offline, .unpaired: return offlineLine(p.id)
             }
         }
         switch presence[p.id] {
         case .online?: return String(localized: "Online")
-        case .offline?: return String(localized: "Offline")
+        case .offline?: return offlineLine(p.id)
         case nil: return nil
         }
+    }
+
+    /// "Offline", and when it was last there if this phone knows.
+    func offlineLine(_ id: String) -> String {
+        guard let at = LastOnline.of(id) else { return String(localized: "Offline") }
+        return String(localized: "Offline · last online \(LastOnline.ago(at))")
     }
 
     func devSetPresence(_ id: String, _ state: PairingPresence) { presence[id] = state }

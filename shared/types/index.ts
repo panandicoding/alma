@@ -351,6 +351,10 @@ export interface AppSettings {
     // settings). Empty or missing: the machine's own name (ComputerName/hostname).
     deviceName?: string;
 
+    // Names given to paired phones in Settings, by the phone's id; "" is the
+    // phone's own name again.
+    phoneNames?: Record<string, string>;
+
     // Mobile Relay settings — phone remote-controls this desktop through a
     // self-hosted reverse tunnel (relay-server/). The connect code is a
     // 256-bit secret; the phone's base URL becomes `${serverUrl}/c/${code}`.

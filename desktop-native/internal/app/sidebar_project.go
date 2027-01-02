@@ -2165,14 +2165,24 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 				var arrow func()
 				if it.nest.kids > 0 { // fork_nest.go: a source folds its forks
 					arrow = func() {
-						var on bool
-						foldClicked, on = a.sbNestFold(c, id, it.nest.kids, fg)
-						show = a.sbFoldStill(it.key, on, show)
+						foldClicked = a.sbNestFold(c, id, it.nest.kids, fg)
 					}
 				}
 				var star sbInk
 				if t.IsFavorited { // in the icon column, the title under the project's name
 					sbHeadMark(c, rowGap, func() { star, starClicked = a.sbStarMark(c, id, 13) }) // sb_marks.go: a click unfavourites
+				}
+				// What stands at the line's end over the time: it gives way to them.
+				over = renaming || show || split || a.sbBusy(id) || a.threadUnread(id)
+				ago := !w3On() && !over && it.ago != ""
+				acts, now := a.sbProjActsW(t, split), float32(sbHeadEnd)
+				switch {
+				case show && !split && !a.sbBusy(id):
+					now = acts
+				case w3On():
+					now += 9.75 - 1
+				case over:
+					now += 16
 				}
 				var lit *sbLit // the torch lights the row's icons with its title
 				if renaming {
@@ -2181,7 +2191,7 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 						arrow()
 					}
 				} else {
-					sbFoldAfter(c, func() ui.Element {
+					box := sbFoldAfter(c, func() ui.Element {
 						wt, fg := a.sbTitleFace(p, id, active || sideActive, a.threadUnread(id), fg)
 						tt := ui.Text(c, title).TextAlign(ui.Start).MaxLines(1).Ellipsis("…").FontSize(sbProjTitleFs).LineHeight(16.25 / sbProjTitleFs).
 							FontWeight(wt).TextColor(fg)
@@ -2189,10 +2199,11 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 						lit.lightAll(star)
 						return a.gwcRedact(tt, fg, gwcBar)
 					}, arrow)
+					if !ago {
+						sbFoldRoom(box, arrow, acts, now) // lead_nest.go
+					}
 					lit.lightAll(a.sbDraftPen(c, p, id, 12))
 				}
-				// What stands at the line's end over the time: it gives way to them.
-				over = renaming || show || split || a.sbBusy(id) || a.threadUnread(id)
 				if it.merged {
 					col := sbVioletLight.Alpha(0.6)
 					if p.Dark {
@@ -2202,10 +2213,15 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 				}
 				// No +N/-M line counts here: they cluttered the list, and the
 				// Git panel is where a thread's edits are read (Discord: sukkk).
-				if !w3On() && !over { // .nav-sub > button > em: the time
-					if it.ago != "" {
+				if ago { // .nav-sub > button > em: the time
+					em := func() {
 						ui.Text(c, it.ago).FontSize(mgTextLabel).LineHeight(1.43).FontFeatures("tnum").TextColor(p.MutedForeground).
 							NoWrap().Shrink(0).Tooltip(it.tip)
+					}
+					if arrow == nil {
+						em()
+					} else { // in the room of the buttons that take its place
+						ui.Row(c.Key("ago")).MinWidth(acts - now - rowGap).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(em)
 					}
 				}
 			})
@@ -2278,6 +2294,20 @@ func (a *App) sbProjRow(c *ui.Context, p *theme.Palette, it *sbProjItem, t *api.
 	if row.DoubleClicked() && !slid {
 		a.renaming, a.renameText = id, title
 	}
+}
+
+// sbProjActsW is the room Archive and Delete take at the end of a project's
+// row, from the title's line to the row's edge; in a split, where the one
+// button lies over the row's end, none.
+func (a *App) sbProjActsW(t *api.Thread, split bool) float32 {
+	if split {
+		return 0
+	}
+	w := float32(4.875 + sbDeleteW + 4.875)
+	if a.ux38CanArchive(t) || a.sbBusy(t.ID) { // at work it has none, and ends where it will
+		w += 22
+	}
+	return w
 }
 
 // sbProjSelectRow is a selection-mode row: checkbox, star, title.

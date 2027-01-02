@@ -35,6 +35,8 @@ import SwiftUI
 /// ALMA_DEV_HERDR_FILE_ROOT=<dir>: /api/herdr/file answers from that folder,
 /// by file name (the pictures of an ALMA_DEV_HERDR_CHAT_FILE chat). The files
 /// its replies name come from there too, a.pdf's first page as a.pdf.face.jpg.
+/// ALMA_DEV_HERDR_SUBTREE=1: p4 has a subagent at work, and another that has
+/// stopped to wait for the two it started; =deep: one of those has its own.
 /// ALMA_DEV_HERDR_BLOCK=<seconds>: p1 works, then asks, that many seconds on.
 /// ALMA_DEV_HERDR_READ_MS=<ms>: each screen read takes that long.
 /// ALMA_DEV_HERDR_HISTORY=<n>: p1 has n lines above its screen ("hist 0000"
@@ -542,6 +544,28 @@ enum DevHerdrFixture {
         .string(ISO8601DateFormatter().string(from: now.addingTimeInterval(-secondsAgo)))
     }
 
+    /// What the Mac reads beside p4's chat (ALMA_DEV_HERDR_SUBTREE): the
+    /// subagents a subagent started, under the one they hang on.
+    static func subagentTree(deep: Bool) -> JSONValue {
+        func row(_ id: String, _ parent: String?, _ type: String, _ description: String, _ ago: Double, ended: Double? = nil) -> JSONValue {
+            var o: [String: JSONValue] = [
+                "id": .string(id), "kind": "tool", "time": iso(ago),
+                "tool": ["id": .string(id), "name": "Agent", "done": .bool(ended != nil),
+                         "input": ["subagent_type": .string(type), "description": .string(description)]],
+            ]
+            if let parent { o["parent"] = .string(parent) }
+            if let ended { o["ended"] = iso(ended) }
+            return .object(o)
+        }
+        var rows = [
+            row("t4", nil, "general-purpose", "Update the mobile apps (iOS and Android)", 756, ended: 49),
+            row("n1", "t4", "general-purpose", "Update the iOS app", 736, ended: deep ? 20 : nil),
+        ]
+        if deep { rows.append(row("n3", "n1", "Explore", "Find where the clock is drawn", 95)) }
+        rows.append(row("n2", "t4", "general-purpose", "Update the Android app", 734))
+        return .array(rows)
+    }
+
     /// Antigravity's chat when it refused the turn: the message sent, no reply.
     static var agyChat: JSONValue {
         ["start": 0, "end": 4000, "items": [["id": "g1", "kind": "user", "time": iso(60), "text": "测试一下"]]]
@@ -903,6 +927,11 @@ enum DevHerdrFixture {
         if ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_CODEX"] == "1" {
             items[items.count - 1] = ["id": "w10", "kind": "tool", "time": iso(40), "tool": ["id": "a7", "name": "Edit", "done": true, "input": ["file_path": "/Users/me/alma/ios-native/AlmaUITests/MenuUITests.swift", "old_string": "app.buttons[\"Settings\"].tap()", "new_string": "XCTAssertTrue(app.buttons[\"Settings\"].waitForExistence(timeout: 2))\napp.buttons[\"Settings\"].tap()"]]]
             items.append(["id": "w13", "kind": "assistant", "time": iso(20), "text": "Waiting for the button before tapping it; running the test again."])
+        }
+        // The chat's own of ALMA_DEV_HERDR_SUBTREE: the first has returned.
+        if ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_SUBTREE"] != nil {
+            items.append(["id": "w14", "kind": "tool", "time": iso(756), "tool": ["id": "t4", "name": "Agent", "done": true, "input": ["subagent_type": "general-purpose", "description": "Update the mobile apps (iOS and Android)"], "result": "Waiting for both apps."]])
+            items.append(["id": "w15", "kind": "tool", "time": iso(608), "tool": ["id": "t5", "name": "Agent", "done": false, "input": ["subagent_type": "Explore", "description": "Find every menu test"]]])
         }
         // A finished subagent among the live steps: ALMA_DEV_HERDR_SUBAGENT_CARD=1.
         // 20 s in, four more steps push it out of the live tail.
@@ -1881,6 +1910,9 @@ final class FakeHerdrBackend: Backend, @unchecked Sendable {
             if !Self.openCode.isEmpty, pane == "p5" { out["settings"] = .object(lock.withLock { openCodeRuns }) }
             if pane == "p4", ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_QUEUED"] == "1" {
                 out["queued"] = [["id": "q1", "text": "Then run the whole UI suite once."]]
+            }
+            if pane == "p4", let tree = ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_SUBTREE"] {
+                out["subagents"] = DevHerdrFixture.subagentTree(deep: tree == "deep")
             }
             json = .object(out)
         } else if path.hasPrefix("/api/herdr/file?"), let root = ProcessInfo.processInfo.environment["ALMA_DEV_HERDR_FILE_ROOT"] {

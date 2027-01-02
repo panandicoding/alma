@@ -2866,7 +2866,7 @@ export class HerdrCoreSource {
                     }
                     if (screen !== null) await clearDraft(screen, true);
                 }
-                let sent: { started?: boolean } | null;
+                let sent: { started?: boolean; status?: string } | null;
                 try {
                     sent = (await this.client.call('terminal.send', { terminal: address, text }, timeoutMs)) as { started?: boolean } | null;
                 } catch (err) {
@@ -2891,9 +2891,12 @@ export class HerdrCoreSource {
                 // reading, a long paste, an Enter turned newline), and the
                 // message sits in its input box. Press Enter again while
                 // it does; fail if it never goes (submit.ts).
-                if (sent?.started !== true) {
+                // To hc an agent that was at work has started at once,
+                // whatever became of the message (alma-releases#1168).
+                const busy = sent?.started === true && sent.status === 'working' && /^(?:claude|codex|grok)$/.test(agent ?? '');
+                if (sent?.started !== true || busy) {
                     const pressed = await ensureSubmitted(
-                        submitIo,
+                        { ...submitIo, busy },
                         text,
                         // hc gave it a moment already when it says it didn't start.
                         sent?.started === false ? 0 : SUBMIT_SETTLE_MS

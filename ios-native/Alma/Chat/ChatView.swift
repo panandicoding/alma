@@ -811,7 +811,7 @@ struct ChatView: View {
                                     .buttonStyle(.bordered)
                             }
                         } else {
-                            LoadingHint(status: app.status)
+                            LoadingHint(status: app.status, trouble: app.trouble)
                         }
                     } else {
                         EmptyThreadHint()
@@ -1571,11 +1571,16 @@ private struct TurnRailSync: ViewModifier {
 /// page that waits on a tunnel still being dialled must not look hung.
 struct LoadingHint: View {
     let status: ConnectionStatus
+    var trouble: LinkTrouble?
 
     var body: some View {
         VStack(spacing: 10) {
-            ProgressView()
+            if status == .online || trouble == nil { ProgressView() }
             switch status {
+            case .connecting where trouble != nil, .offline where trouble != nil:
+                // The note above says what is wrong.
+                Text(trouble == .phoneOffline ? "Loads once this phone is online again" : "Loads once the computer is back online")
+                    .font(.footnote).foregroundStyle(.secondary)
             case .connecting:
                 Text("Connecting to your computer…").font(.footnote).foregroundStyle(.secondary)
             case .offline(let msg):

@@ -310,8 +310,10 @@ type ScreenLiveState struct {
 	// while this one looks: off, on, dismissed (lifted there by holding
 	// Esc) or unsupported. "" where it doesn't know of one.
 	Privacy string
-	// Sound: that computer sends what it plays; Muted: it isn't played here.
+	// Sound: that computer sends what it plays; Muted: it isn't played here;
+	// Volume is how loud it is here, 0 to 1.
 	Sound, Muted bool
+	Volume       float64
 }
 
 // ScreenMode is one resolution a display can take: its size in points
@@ -453,7 +455,7 @@ func NewScreenLiveWindow(b *Backend, window int, onChange func(), onClipboard fu
 // the main one), its video held to quality (nil: the host's default).
 // onFiles hears the files copied there (nil: their names come as text).
 func NewScreenLiveOn(b *Backend, window, display int, quality *ScreenQuality, onChange func(), onClipboard func(string), onFiles func(ClipOffer)) *ScreenLive {
-	l := &ScreenLive{st: ScreenLiveState{Phase: ScreenConnecting}, onChange: onChange, onClipboard: onClipboard, onFiles: onFiles}
+	l := &ScreenLive{st: ScreenLiveState{Phase: ScreenConnecting, Volume: 1}, onChange: onChange, onClipboard: onClipboard, onFiles: onFiles}
 	q := []string{"ack=1", "bin=1"}
 	if onFiles != nil {
 		q = append(q, "files=1")
@@ -496,6 +498,16 @@ func (l *ScreenLive) SetMuted(muted bool) {
 	}
 	l.rtc.sound.setMuted(muted)
 	l.set(func(st *ScreenLiveState) { st.Muted = muted })
+}
+
+// SetVolume is how loud that computer's sound plays here, 0 to 1; its own
+// volume stays as it is.
+func (l *ScreenLive) SetVolume(v float64) {
+	if l.rtc.sound == nil {
+		return
+	}
+	l.rtc.sound.setVolume(v)
+	l.set(func(st *ScreenLiveState) { st.Volume = v })
 }
 
 func parseDisplays(v any) []ScreenDisplay {

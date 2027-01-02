@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
@@ -36,8 +37,11 @@ func (a *App) cvProvCheck() {
 	go func() {
 		ps, err := cl.Providers(a.ctx)
 		a.update(func() {
-			if err == nil {
-				a.cv.provNone = !slices.ContainsFunc(ps, frQsUsable)
+			// Mid-try the provider being made has a key and no model on: not
+			// yet one that is set up (fr_quicksetup.go).
+			if err == nil && a.cv.qs.busy == "" {
+				a.cv.provList = slices.DeleteFunc(slices.Clone(ps), func(p api.Provider) bool { return !frQsUsable(p) })
+				a.cv.provNone = len(a.cv.provList) == 0
 			}
 			a.cv.provKnown = true
 		})
@@ -53,19 +57,11 @@ func (a *App) cvNoModel() bool {
 	return a.modelsLoaded || (a.cv.provKnown && a.cv.provNone)
 }
 
-// cvNoModelGuide is the one-step setup card when there are no providers, or a card
-// pointing at Settings → Providers when providers exist but no model is
-// enabled.
+// cvNoModelGuide is the one-step setup card (fr_quicksetup.go) where there
+// is no model to chat with.
 func (a *App) cvNoModelGuide(c *ui.Context, p *theme.Palette) {
 	if !a.cvNoModel() || !a.cv.provKnown {
 		return
 	}
-	// The card stays through its own try: for those seconds the provider
-	// exists with no model on, and the other card took its place, then the
-	// error appeared under neither.
-	if a.cv.provNone || a.cv.qs.busy != "" || a.cv.qs.err != "" {
-		a.frQuickSetup(c, p) // fr_quicksetup.go: connect a model in one step
-		return
-	}
-	a.frQuickSetupEnable(c, p)
+	a.frQuickSetup(c, p)
 }

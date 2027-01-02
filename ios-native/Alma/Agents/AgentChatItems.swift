@@ -543,7 +543,7 @@ private struct AssistantText: View {
                     } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                 }
                 if !text.isEmpty {
-                    Button { selecting = true } label: { Label("Quote…", systemImage: "text.quote") }
+                    QuoteMenuItem { selecting = true }
                 }
             }
             if SpeechText.hasContent(text) {
@@ -635,7 +635,7 @@ private struct UserBubble: View {
                     let rest = cite.isEmpty ? text : HerdrQuote.splitAll(text)?.rest ?? text
                     let bodyText = rest.isEmpty ? text : rest
                     LinkedText(text: rest)
-                        .citeMarkable { rest }
+                        .citeMarkable(held: .lines) { rest }
                         .font(.message)
                         .foregroundStyle(Theme.Bubble.userText)
                         // Links in the bubble's own colour, underlined, as
@@ -659,7 +659,7 @@ private struct UserBubble: View {
                                         quote(reply)
                                     } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                                 }
-                                Button { selecting = true } label: { Label("Quote…", systemImage: "text.quote") }
+                                QuoteMenuItem { selecting = true }
                             }
                             // Not one still on its way: the Mac has no id for it yet.
                             if !item.id.hasPrefix("sending-") {

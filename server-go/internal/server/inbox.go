@@ -934,10 +934,17 @@ func (b *inboxHub) collect(ctx context.Context) (items, past []inbox.Item, wake 
 		return ""
 	}
 	// add puts one ask in its row, and brings the row back from Later unless
-	// it was put off with it.
+	// it was put off with it. What a chat asked when the user marked it Done
+	// is done with too.
 	add := func(ref string, a inbox.Ask, kind, line string) {
 		over := chain(ref)
-		it := row(over[len(over)-1])
+		top := over[len(over)-1]
+		if p, main := lead.ParseRef(ref), lead.ParseRef(top); p != nil && main != nil && p.Kind == "herdr" && main.Kind == "herdr" {
+			if x := panes[main.Pane]; x != nil && slices.Contains(x.DoneAsked, p.Pane) {
+				return
+			}
+		}
+		it := row(top)
 		if it == nil {
 			return
 		}

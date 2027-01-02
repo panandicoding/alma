@@ -434,11 +434,9 @@ func (a *App) sbStatusRow(c *ui.Context, p *theme.Palette, r sbStatusRow) {
 		})
 		var fold func()
 		acts := hovered && a.ux38CanArchive(t)
-		if r.kids > 0 { // lead_nest.go: its rows fold under it
+		if r.kids > 0 { // lead_nest.go: its rows fold under it; at work, it has no Archive to make room for
 			fold = func() {
-				var over bool
-				foldClicked, over = a.sbNestFold(c, id, r.kids, fg)
-				acts = a.sbFoldStill("st"+id, over, acts)
+				foldClicked = a.sbNestFold(c, id, r.kids, fg)
 			}
 		}
 		sbFoldAfter(c, func() ui.Element {

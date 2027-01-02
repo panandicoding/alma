@@ -311,6 +311,7 @@ func (a *App) hdcSend(ps *hdcPaneSt, d *hdcDraft, message string, onSent func(st
 	d.interrupt = false
 	text, atts := d.text, d.atts
 	d.text, d.atts, d.caret = "", nil, 0
+	ps.noteCodexRest()
 	a.hdcPrompt(ps, message, interrupt, func(err error) {
 		d.sending = false
 		if err != nil {
@@ -1157,7 +1158,7 @@ func (a *App) hdcSlashPicker(c *ui.Context, p *theme.Palette, d *hdcDraft, ancho
 						title(true, 6.5)
 					}
 					it := cmpSlashItem{kind: cmpSlashACP, id: cmd.Name, name: cmd.Name, label: sigil + cmd.Name,
-						desc: strings.Join(strings.Fields(cmd.Description), " "), hint: strings.TrimSuffix(strings.TrimPrefix(cmd.Hint, "<"), ">")}
+						desc: strings.Join(strings.Fields(cmd.Description), " "), hint: cmd.Hint}
 					row := ui.ButtonBase(c.Key("c-"+cmd.Source+"-"+cmd.Name)).Gap(6.5).Padding(4.875, 6.5).Radius(radiusSm).AlignItems(ui.Center).Label(it.label)
 					if row.Hovered() {
 						hov = i
@@ -1182,6 +1183,9 @@ func (a *App) hdcSlashPicker(c *ui.Context, p *theme.Palette, d *hdcDraft, ancho
 							a.tkSlashLabel(c, p, it)
 							ui.Text(c, it.desc).FontSize(textXs).LineHeight(lhXs).TextColor(cmpGray500).MaxLines(1).Ellipsis("…").Margin(1.625, 0, 0, 0)
 						})
+						if cmd.Source == herdr.SourceAlma {
+							ui.Text(c, "Alma").FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).MaxLines(1).Shrink(0)
+						}
 					})
 					if i == d.sel && d.scroll {
 						row.ScrollIntoView()
@@ -1222,7 +1226,14 @@ func (a *App) hdcQuickCommands(ps *hdcPaneSt, pane herdr.ChatPane, builtins []he
 	}
 	send := func(cmd string) func() {
 		return func() {
+			// A second click while the first is on its way typed the
+			// command twice (GitHub: #1791).
+			if ps.quickSending {
+				return
+			}
+			ps.quickSending = true
 			a.hdcPrompt(ps, cmd, false, func(err error) {
+				ps.quickSending = false
 				if err != nil {
 					a.showError(err.Error())
 					return

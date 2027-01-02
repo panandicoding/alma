@@ -120,6 +120,7 @@ func (a *App) hdtRemoteFor(pane *hdtPane) *hdtRemoteState {
 		}, onFiles)
 		files.live = st.live
 		st.live.SetMuted(artPrefBool(hdtRemoteMutedPref, false))
+		st.live.SetVolume(hdtRemoteVolume())
 		if !st.self {
 			st.live.WantPrivacy(artPrefBool(hdtRemotePrivacyPref+pane.HostID, false))
 		}
@@ -438,7 +439,9 @@ func (a *App) hdtRemoteScreen(c *ui.Context, p *theme.Palette, pane *hdtPane, on
 					ui.Text(c, status).FontSize(12).TextColor(p.MutedForeground)
 				})
 			}
-			a.hdtSoundButton(c, p, st, ls)
+			if ls.Sound {
+				hdtSoundButton(c, p, hdtScreenSpeaker(st, ls))
+			}
 			if canFull && !webBuild { // a browser tab opens no windows of ours
 				tip := i18n.T("herdr.remoteScreen.pip", "Picture in Picture")
 				if z6Title(c, p, hdtGhost(c.Key("pip"), hdtIconPictureInPicture2, 26, 13, radiusMd, p.MutedForeground, p.Foreground, p.Muted, tip, false), tip).Clicked() {

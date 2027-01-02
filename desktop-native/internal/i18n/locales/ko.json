@@ -1875,7 +1875,9 @@
             "newChats": {
                 "lastUsed": "마지막으로 사용한 값",
                 "model": "모델",
-                "effort": "Thinking 깊이"
+                "effort": "Thinking 깊이",
+                "sideChatRun": "사이드챗에서 명령 실행 허용",
+                "sideChatRunDesc": "파일도 변경할 수 있습니다. 사이드챗마다 스위치가 따로 있습니다"
             },
             "incognitoByDefault": "새 채팅을 시크릿 모드로 시작",
             "openLinksInApp": "내장 브라우저에서 링크 열기",
@@ -2121,6 +2123,7 @@
                 "connectedNow": "지금 연결됨",
                 "lastSeen": "마지막 접속: {{when}}",
                 "justNow": "방금",
+                "rename": "휴대폰 이름 변경",
                 "remove": "휴대폰 제거",
                 "removeTitle": "\"{{name}}\" 휴대폰을 제거할까요?",
                 "removeDescription": "이 휴대폰은 더 이상 이 컴퓨터에 접근할 수 없고 알림도 받지 않아요. 다시 사용하려면 이 페이지의 페어링 코드를 스캔하세요.",
@@ -3892,9 +3895,9 @@
             "moreProviders": "Provider 더 보기",
             "failed": "연결하지 못했어요: {{error}}",
             "keyRefused": "{{provider}}에서 이 키를 받아들이지 않았어요. 끝까지 복사했는지, 아직 유효한지 확인해 주세요.",
+            "keyElsewhere": "다른 서비스의 키라면 ‘사용자 지정’을(를) 선택하세요.",
             "noModels": "이 provider에서 모델을 찾지 못했어요.",
             "noEnabledTitle": "활성화된 모델이 없어요",
-            "noEnabledBody": "채팅을 시작하려면 설정에서 모델을 하나 이상 활성화하세요.",
             "enableModels": "설정에서 모델 활성화"
         },
         "heroTitle": "무엇부터 시작할까요?",
@@ -5445,8 +5448,6 @@
         },
         "resizeColumn": "드래그해서 크기 조절, 두 번 클릭해서 맞춤",
         "railPin": "툴바 계속 열어 두기",
-        "dockPin": "이 채팅에서 계속 열어 두기",
-        "dockUnpin": "계속 열어 두기 해제",
         "railUnpin": "툴바 자동 숨기기",
         "railShow": "툴바 표시",
         "showExplorer": "탐색기 표시",
@@ -6676,6 +6677,7 @@
             "asksFirst": "{{name}}에서 시작하기 전에 묻는 것이 있어요. 위에서 답한 다음 메시지를 보내세요.",
             "agentFailed": "{{agent}} 에이전트가 시작되지 않았어요",
             "elsewhere": "다른 워크스페이스",
+            "otherComputer": "다른 컴퓨터",
             "title": "새 채팅",
             "hintStart": "시작",
             "hintWorkspace": "워크스페이스",
@@ -7049,6 +7051,7 @@
             "exitFullScreen": "전체 화면 종료",
             "pip": "PIP",
             "newWindow": "새 창에서 열기",
+            "volume": "음량",
             "bringBack": "되돌리기",
             "inWindow": "별도 창에서 표시 중",
             "inPip": "PIP로 표시 중",
@@ -7261,6 +7264,19 @@
             "bypassTip": "전체 접근 (권한 확인 건너뛰기) · 클릭하여 전환",
             "restartNote": "전환하면 {{name}} 에이전트가 재시작되고 이 세션은 유지돼요.",
             "sleepNote": "이 채팅이 깨어나면 적용돼요."
+        },
+        "codexHooks": {
+            "more": "이벤트 더 보기",
+            "trustAll": "모두 신뢰",
+            "trust": "이 hook 신뢰",
+            "skip": "신뢰 안 함",
+            "next": "다음 항목 보기"
+        },
+        "ompAsk": {
+            "progress": "{{total}}개 중 {{answered}}개 답변함",
+            "review": "이 답변을 보낼까요?",
+            "noAnswer": "답변 안 함",
+            "more": "선택지 더 보기"
         },
         "prompt": {
             "waiting": "응답 대기 중",

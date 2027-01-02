@@ -102,7 +102,8 @@ func (a *App) cvShowOnboarding() {
 	}
 	st.mainShown = false
 	st.space = cvSpaceCount{}
-	a.cgRevealHide() // cg_reveal.go: hideAllImmediately
+	a.gb1Track("onboarding_shown", nil) // gb1_analytics.go
+	a.cgRevealHide()                    // cg_reveal.go: hideAllImmediately
 	if a.win != nil {
 		a.win.Invalidate()
 	}
@@ -222,6 +223,7 @@ func (a *App) cvOnbChoose(c *ui.Context, withSound bool) {
 		o.check = 1
 	}
 	o.muted = !withSound
+	a.gb1Track("onboarding_sound_chosen", map[string]any{"sound": withSound}) // gb1_analytics.go
 	o.chosenAt = c.Now()
 	o.m2Refocus = true
 	if cvOnbMedia() {
@@ -232,14 +234,15 @@ func (a *App) cvOnbChoose(c *ui.Context, withSound bool) {
 // cvOnbStart is handleStart (and Skip/Esc): the overlay fades over 0.8s
 // while the main window comes back, the music fades, and after 0.9s
 // onboarding is done.
-func (a *App) cvOnbStart(c *ui.Context) {
+func (a *App) cvOnbStart(c *ui.Context, how string) {
 	st := a.cvApp()
 	o := &st.onb
 	if o.exiting {
 		return
 	}
 	o.exiting, o.exitAt = true, c.Now()
-	st.mainShown = true // onBeginReveal
+	st.mainShown = true                                           // onBeginReveal
+	a.gb1Track("onboarding_finished", map[string]any{"how": how}) // gb1_analytics.go
 }
 
 // cvOnbComplete is handleOnboardingComplete, straight to the home. No step
@@ -441,7 +444,7 @@ func (a *App) cvOnboardingOverlay(c *ui.Context) {
 		}
 		// Esc skips the whole intro, from the audio check on.
 		if !o.exiting && root.OverlayShortcut(0, ui.KeyEscape) {
-			a.cvOnbStart(c)
+			a.cvOnbStart(c, "esc")
 		}
 		// The window's Space: the next stage, at once.
 		if !o.exiting && root.OverlayShortcut(0, ui.KeySpace) {
@@ -487,7 +490,7 @@ func (a *App) cvOnbSkip(c *ui.Context) {
 	}
 	fg = fadeColor(b, cvOnbSkipKey{}, fg, hoverDuration)
 	if b.Clicked() {
-		a.cvOnbStart(c)
+		a.cvOnbStart(c, "skip")
 	}
 	b.Children(func() {
 		ui.Text(c, label).FontSize(textSm).LineHeight(lhSm).TextColor(fg)
@@ -644,7 +647,7 @@ func (a *App) cvOnbMain(c *ui.Context, o *cvOnboarding) {
 		frost(b, !o.exiting, 8, bg) // backdrop-blur-sm: 8px
 		b.Border(1, border).Transition(colorFade(300 * time.Millisecond))
 		if b.Clicked() && o.button && !o.exiting {
-			a.cvOnbStart(c)
+			a.cvOnbStart(c, "start")
 		}
 		b.Children(func() {
 			ui.Text(c, label).FontSize(textSm).FontWeight(500).LineHeight(lhSm).LetterSpacing(0.025 * textSm).TextColor(ui.RGBA(255, 255, 255, 1))

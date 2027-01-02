@@ -1004,7 +1004,11 @@ func (h leadHerdr) Panes() []lead.Pane {
 		if cwd == "" {
 			cwd = wsFolder[str("workspace_id")]
 		}
-		out = append(out, lead.Pane{ID: str("pane_id"), WorkspaceID: str("workspace_id"), Agent: str("agent"), AgentStatus: str("agent_status"), TurnTitle: str("turn_title"), Cwd: cwd, BlockedKind: str("blocked_kind")})
+		session := ""
+		if so, ok := jsonx.AsObject(o.Val("agent_session")); ok {
+			session, _ = so.Val("value").(string)
+		}
+		out = append(out, lead.Pane{Session: session, ID: str("pane_id"), WorkspaceID: str("workspace_id"), Agent: str("agent"), AgentStatus: str("agent_status"), TurnTitle: str("turn_title"), Cwd: cwd, BlockedKind: str("blocked_kind")})
 	}
 	return out
 }

@@ -35,11 +35,11 @@ type settingsNavGroup struct {
 // (X: @Alex540545947 — "好多功能不知道是啥…是不是做做减法").
 var settingsNavGroups = []settingsNavGroup{
 	{"", "", []string{"general", "chat", "ui", "themeConfig", "keybindings", "whisper"}, false},
-	{"", "", []string{"providers", "agents", "workspace", "skills", "mcp", "channels", "mobileRelay"}, false},
+	{"", "", []string{"providers", "agents", "bots", "workspace", "skills", "mcp", "channels", "mobileRelay"}, false},
 	{"", "", []string{"about"}, false},
 	{"settings.navGroups.ai", "AI", []string{"prompts", "memory", "plugins", "hooks", "cron", "imageGen", "websearch", "rtkSavings"}, true},
 	{"settings.navGroups.computer", "Computer", []string{"computer-use", "activity", "appshots", "chromeRelay"}, true},
-	{"settings.navGroups.connect", "Connect", []string{"people", "team", "personal", "bots"}, true},
+	{"settings.navGroups.connect", "Connect", []string{"people", "team", "personal"}, true},
 	{"settings.navGroups.system", "System", []string{"git", "network", "secrets", "permissions", "data", "usage"}, true},
 }
 
@@ -293,6 +293,7 @@ var settingsExtra = []struct {
 	{"chat", "settings-chat-collapse-reasoning", "settings.chat.autoCollapseReasoning", "Fold thinking", "reasoning thinking thoughts collapse fold expand default 思考 推理 折叠 收起 展开 默认 思考プロセス 折りたたむ", ""},
 	{"chat", "settings-chat-new-chat-suggestions", "settings.chat.showNewChatSuggestions", "Show suggested prompts on new chats", "suggested prompts new chat suggestions pills empty hero 推荐 提示词 新对话 おすすめ プロンプト", ""},
 	{"chat", "settings-chat-incognito-default", "settings.chat.incognitoByDefault", "Start new chats in incognito", "incognito private memory new chat default 无痕 隐身 默认 シークレット", ""},
+	{"chat", "settings-chat-side-chat-run", "settings.chat.newChats.sideChatRun", "Side chats can run commands", "side chat aside btw run commands read only files default 旁聊 侧边 命令 执行 只读 默认 サイドチャット コマンド 実行 사이드 채팅 명령", ""},
 	{"chat", "settings-chat-open-links", "settings.chat.openLinksInApp", "Open links in the built-in browser", "links browser open", ""},
 	{"chat", "settings-chat-copy-on-select", "settings.chat.copyOnSelect", "Copy text as you select it", "copy on select selection clipboard terminal mouse drag auto copy 划选 选择 选中 复制 剪贴板 终端 自动 選取 複製 選択 コピー 복사", ""},
 	{"chat", "settings-chat-click-code", "settings.chat.clickCodeToCopy", "Click inline code to copy it", "copy inline code click clipboard backtick path 行内代码 单击 点击 复制 行內 按一下 複製 インラインコード クリック コピー 복사", ""},

@@ -1852,7 +1852,9 @@
             "newChats": {
                 "lastUsed": "前回のまま",
                 "model": "モデル",
-                "effort": "思考の深さ"
+                "effort": "思考の深さ",
+                "sideChatRun": "サイドチャットでコマンドを実行できる",
+                "sideChatRunDesc": "ファイルの変更も可能。サイドチャットごとに切り替えられます"
             },
             "incognitoByDefault": "新しいチャットをシークレットで始める",
             "openLinksInApp": "内蔵ブラウザでリンクを開く",
@@ -2099,6 +2101,7 @@
                 "connectedNow": "接続中",
                 "lastSeen": "最終接続 {{when}}",
                 "justNow": "たった今",
+                "rename": "スマートフォンの名前を変更",
                 "remove": "スマートフォンを削除",
                 "removeTitle": "「{{name}}」を削除しますか？",
                 "removeDescription": "このスマートフォンはこのコンピュータにアクセスできなくなり、通知も届かなくなります。再び使うには、このページのペアリングコードをスキャンしてください。",
@@ -3876,9 +3879,9 @@
             "moreProviders": "その他のプロバイダー",
             "failed": "接続できませんでした: {{error}}",
             "keyRefused": "{{provider}} がこのキーを受け付けませんでした。すべてコピーされているか、まだ有効かを確認してください。",
+            "keyElsewhere": "ほかのサービスのキーなら「カスタム」を選んでください。",
             "noModels": "このプロバイダーで利用できるモデルが見つかりませんでした。",
             "noEnabledTitle": "有効なモデルがありません",
-            "noEnabledBody": "チャットを始めるには、設定で少なくとも 1 つのモデルを有効にしてください。",
             "enableModels": "設定でモデルを有効にする"
         },
         "heroTitle": "今日は何から始めますか？",
@@ -5387,8 +5390,6 @@
         },
         "resizeColumn": "ドラッグで幅を調整、ダブルクリックで自動幅に戻す",
         "railPin": "ツールバーを固定",
-        "dockPin": "このチャットで開いたままにする",
-        "dockUnpin": "固定を解除",
         "railUnpin": "ツールバーを自動的に隠す",
         "railShow": "ツールバーを表示",
         "showExplorer": "エクスプローラーを表示",
@@ -6640,6 +6641,7 @@
             "asksFirst": "{{name}} は始める前に確認を求めています。上で答えてから、メッセージを送ってください。",
             "agentFailed": "{{agent}} を起動できませんでした",
             "elsewhere": "ほかのワークスペース",
+            "otherComputer": "別のコンピュータ",
             "title": "新しいチャット",
             "hintStart": "開始",
             "hintWorkspace": "ワークスペース",
@@ -7013,6 +7015,7 @@
             "exitFullScreen": "フルスクリーンを終了",
             "pip": "ピクチャーインピクチャー",
             "newWindow": "新しいウインドウで開く",
+            "volume": "音量",
             "bringBack": "元に戻す",
             "inWindow": "別のウインドウで表示中",
             "inPip": "ピクチャーインピクチャーで表示中",
@@ -7224,6 +7227,19 @@
             "bypassTip": "完全許可（確認スキップ）· クリックで切替",
             "restartNote": "切替時に {{name}} を再起動し、現在のセッションを維持します。",
             "sleepNote": "次回の再開時に適用されます。"
+        },
+        "codexHooks": {
+            "more": "ほかのイベントを表示",
+            "trustAll": "すべて信頼",
+            "trust": "このフックを信頼",
+            "skip": "信頼しない",
+            "next": "次を表示"
+        },
+        "ompAsk": {
+            "progress": "{{total}} 問中 {{answered}} 問に回答済み",
+            "review": "この回答を送信しますか？",
+            "noAnswer": "未回答",
+            "more": "ほかの選択肢を表示"
         },
         "prompt": {
             "waiting": "あなたの応答待ち",

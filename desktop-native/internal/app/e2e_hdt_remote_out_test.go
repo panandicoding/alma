@@ -47,6 +47,7 @@ func TestE2EHdtRemoteOut(t *testing.T) {
 		return tt
 	}
 	say := func(k, en string) string { return i18n.T("herdr.remoteScreen."+k, en) }
+	mute := i18n.T("herdr.remoteBrowser.mute", "Mute")
 	pip, win, back := say("pip", "Picture in Picture"), say("newWindow", "Open in New Window"), say("bringBack", "Bring Back")
 
 	for _, scheme := range []string{"light", "dark"} {
@@ -60,6 +61,28 @@ func TestE2EHdtRemoteOut(t *testing.T) {
 		st := a.hdt().remotes[pane.HostID]
 		hdtSettle(p, page, 400*time.Millisecond)
 		shot(t, page, "hdt-out-page-"+scheme)
+		hdtSoundCame(st.live)
+		page.Frame()
+		// volume has tt show the speaker's volume, at level.
+		volume := func(tt *ui.Tester, name string, level float64) {
+			t.Helper()
+			st.live.SetMuted(false)
+			st.live.SetVolume(level)
+			hdtSettle(p, tt, 100*time.Millisecond)
+			r, ok := tt.Find(mute)
+			if !ok {
+				t.Fatalf("%s: no speaker: %q", name, tt.Texts())
+			}
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			hdtSettle(p, tt, 600*time.Millisecond)
+			if _, ok := tt.Find(say("volume", "Volume")); !ok {
+				t.Errorf("%s: no volume beside the speaker", name)
+			}
+			shot(t, tt, "hdt-out-volume-"+name+"-"+scheme)
+			tt.Move(5, r.Y+r.H+60)
+			hdtSettle(p, tt, 400*time.Millisecond)
+		}
+		volume(page, "page", .6)
 
 		// Its own window.
 		if err := page.Click(win); err != nil {
@@ -93,10 +116,12 @@ func TestE2EHdtRemoteOut(t *testing.T) {
 				return strings.Contains(strings.Join(sent()[was:], "|"), "text x")
 			})
 			shot(t, tt, "hdt-out-window-"+goos+"-"+scheme)
+			volume(tt, "window-"+goos, 1)
 			small := window(hdtOwnMinW, hdtOwnMinH+60)
 			small.SetDark(dark)
 			hdtSettle(p, small, 200*time.Millisecond)
 			shot(t, small, "hdt-out-window-"+goos+"-min-"+scheme)
+			volume(small, "window-"+goos+"-min", .3)
 			for _, name := range []string{pip, back} {
 				if r, ok := small.Find(name); !ok || r.X+r.W > hdtOwnMinW {
 					t.Errorf("%s: %q is %+v in the smallest window", goos, name, r)
@@ -143,11 +168,13 @@ func TestE2EHdtRemoteOut(t *testing.T) {
 			}
 		}
 		shot(t, tt, "hdt-out-pip-hover-"+scheme)
+		volume(tt, "pip", .6)
 		tiny := window(hdtPipMinW, 105)
 		tiny.SetDark(dark)
 		tiny.Move(80, 80)
 		hdtSettle(p, tiny, 400*time.Millisecond)
 		shot(t, tiny, "hdt-out-pip-min-"+scheme)
+		volume(tiny, "pip-min", .6)
 
 		// Back in the page, with the same stream, whole again.
 		if err := tt.Click(back); err != nil {

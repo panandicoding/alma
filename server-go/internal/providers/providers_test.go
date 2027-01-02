@@ -26,6 +26,8 @@ import (
 // "merged": true.
 type fakeCaps struct{}
 
+func (fakeCaps) WarmList(context.Context) {}
+
 func (fakeCaps) Run(_ context.Context, _ bool, ops []modelcaps.Op) ([]any, error) {
 	var res []any
 	for _, op := range ops {

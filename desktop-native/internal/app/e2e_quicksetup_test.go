@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/yetone/alma/desktop-native/internal/api"
 )
 
 // TestE2EQuickSetup is a new user's first minutes: the intro can be
@@ -35,7 +37,7 @@ func TestE2EQuickSetup(t *testing.T) {
 	// What the card finds on this computer. Set on the card itself, it was
 	// overwritten when the real look's answer came late through the pump.
 	look := frQsProbe
-	frQsProbe = func() []string { return []string{"magpie"} }
+	frQsProbe = func(*api.Client) []string { return []string{"magpie"} }
 	defer func() { frQsProbe = look }()
 
 	p := &pump{ch: make(chan func(), 4096)}

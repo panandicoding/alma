@@ -158,7 +158,6 @@ func (a *App) sbBotRowBody(c *ui.Context, p *theme.Palette, row ui.Element, b *a
 		return false
 	}
 	var fold func()
-	over := false
 	if topics > 0 {
 		open := a.sbBotTopicsOpen(b.ID)
 		tip := i18n.T("bots.topics.hide", "Hide its topics")
@@ -166,15 +165,16 @@ func (a *App) sbBotRowBody(c *ui.Context, p *theme.Palette, row ui.Element, b *a
 			tip = i18n.T("bots.topics.show", "Show its topics")
 		}
 		fold = func() {
-			var clicked bool
-			if clicked, over = sbKidsMark(c, tip, open, topics, p.SidebarForeground); clicked {
+			if sbKidsMark(c, tip, open, topics, p.SidebarForeground) {
 				a.sbBotsSetOpen(sbBotTopicsKey(b.ID), !open)
 				took = true
 			}
 		}
 	}
-	sbFoldAfter(c, func() ui.Element { return sbBotsRowText(c, p, b.Name, active) }, fold)
-	if a.sbFoldStill("bot"+b.ID, over, row.Hovered()) {
+	box := sbFoldAfter(c, func() ui.Element { return sbBotsRowText(c, p, b.Name, active) }, fold)
+	if !row.Hovered() {
+		sbFoldRoom(box, fold, sbBotsRowGap+sbHeadBtn-sbHeadBtnOut, 0) // lead_nest.go
+	} else {
 		if sbHeadButton(c, p, "sb-topic-add", sbIPlus, botNewTopicLabel()).Tooltip(botNewTopicLabel()).Clicked() {
 			a.botNewTopic(b.ID, "", "")
 			took = true
@@ -255,7 +255,7 @@ func (a *App) sbBotTopicRow(c *ui.Context, p *theme.Palette, t *api.Thread) {
 
 // cvCrumbBot is the bot before its topic's title in the title bar: its face
 // and name, which open its main chat, as a project's name is before a chat's.
-func (a *App) cvCrumbBot(c *ui.Context, p *theme.Palette, bot *api.BotProfile) {
+func (a *App) cvCrumbBot(c *ui.Context, p *theme.Palette, bot *api.BotProfile, top, bottom float32) {
 	b := ui.ButtonBase(c.Key("cv-crumb-bot")).Shrink(1).MinWidth(0).MaxWidth(cvCrumbProj).Label(bot.Name).
 		Padding(1, 4).Margin(0, -4, 0, -4).Gap(6).Radius(radiusSm).AlignItems(ui.Center)
 	fg := p.MutedForeground
@@ -267,10 +267,10 @@ func (a *App) cvCrumbBot(c *ui.Context, p *theme.Palette, bot *api.BotProfile) {
 	fg = fadeColor(b, fgKey{}, fg, hoverDuration)
 	b.Children(func() {
 		botTitleFace(c, p, bot, 18, "crumb")
-		a.gwcRedact(ui.Text(c, bot.Name).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(fg).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0), fg, gwcBar)
+		a.gwcRedact(ui.Text(c, bot.Name).FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(fg).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0).Margin(top, 0, bottom, 0), fg, gwcBar)
 	})
 	if b.Clicked() {
 		a.openBotDM(bot.ID)
 	}
-	ui.Text(c, "/").FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(p.MutedForeground.Alpha(.5)).Shrink(0)
+	ui.Text(c, "/").FontSize(cvCrumbFs).LineHeight(cvCrumbLH).TextColor(p.MutedForeground.Alpha(.5)).Shrink(0).Margin(top, 0, bottom, 0)
 }

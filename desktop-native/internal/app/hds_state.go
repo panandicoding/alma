@@ -170,6 +170,9 @@ type hdsState struct {
 	// newTabAsked is the computer and workspace the open New Tab menu last
 	// asked installed agents for.
 	newTabAsked string
+	// newTabHost is the computer that menu was turned to, in All computers;
+	// "" is the pen's own (hds_newtab_host.go).
+	newTabHost string
 	// nc is ⌘N's agent picker (hdnc_picker.go).
 	nc                             hdncState
 	hdm                            hdmState // Add / Manage computers (hdm_dialogs.go)
@@ -301,6 +304,7 @@ type hdsState struct {
 	newWsBusy              bool
 	newWsErr               string
 	newWsStore             *herdr.Store
+	newWsHost              string      // the computer newWsStore is of
 	newWsMachine           string      // the ssh computer it is made on; "" for the store's
 	ssh                    hdsMachines // hds_machines.go
 	newWsDirs              []string    // more folders (hds_folders.go)
@@ -436,6 +440,11 @@ func (a *App) hdsAlert(al herdr.Alert) {
 	}
 	if a.leadMutesHerdr(al.HostID, al.PaneID, al.NeedsYou) { // lead_mute.go: a Lead child's
 		return
+	}
+	for _, at := range a.hdsTwins(al.HostID, al.PaneID) { // open by way of another computer
+		if focused == herdr.PaneRoute(at.Host, at.Pane) {
+			focused = al.Path
+		}
 	}
 	if !a.hds.gate.Allow(al, focused) {
 		return
@@ -601,8 +610,11 @@ func (a *App) hdsMarkSeen(hostID, paneID string) {
 	if a.hds.reg == nil {
 		return
 	}
-	a.hds.reg.Activity(hostID).MarkSeen(paneID)
-	a.rcRoot().ibxSawRow(ibxKeyOn(hostID, "herdr:"+paneID))
+	r := a.rcRoot()
+	for _, at := range append(r.hdsTwins(hostID, paneID), herdr.MeshPane{Host: hostID, Pane: paneID}) {
+		a.hds.reg.Activity(at.Host).MarkSeen(at.Pane)
+		r.ibxSawRow(ibxKeyOn(at.Host, "herdr:"+at.Pane))
+	}
 }
 
 // hdsFreshFor is how long a new tab shows without the snapshot listing it
@@ -736,7 +748,7 @@ func (a *App) hdsShortcuts(c *ui.Context) {
 		case !cmdShiftA:
 		case hdsOnScreen(route), route == ibxRoute:
 			r.navigate(r.hdsSidePath(true))
-		case r.hdsHasOtherComputer():
+		case r.hdsDesktopTab():
 			r.navigate(r.hdsScreenPath())
 		}
 		return

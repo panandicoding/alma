@@ -1,9 +1,6 @@
 package app
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -227,7 +224,7 @@ func TestHdcSentFromOutput(t *testing.T) {
 // TestHdcSentRemoteFilesAndVideos: videos and non-image files sent via
 // `alma send video|file` on a remote pane (including CRLF agy output and
 // cross-OS Windows/POSIX paths) are recognized, usable on remote panes,
-// routed via /api/herdr/sent (or /api/herdr/machine/read), and downloadable.
+// and routed via /api/herdr/sent (or /api/herdr/machine/read).
 func TestHdcSentRemoteFilesAndVideos(t *testing.T) {
 	const (
 		vidA = "/tmp/breeze_ref/v4_ichor_soviet/ichor_promo_A_35mm_soviet_ichor.mp4"
@@ -286,36 +283,15 @@ func TestHdcSentRemoteFilesAndVideos(t *testing.T) {
 		t.Fatalf("hdcDirName mismatch: win=%q posix=%q root=%q", hdcDirName(winF), hdcDirName(vidA), hdcDirName("/a.pdf"))
 	}
 
-	// Sent route + remote download via /api/herdr/sent.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/herdr/sent" || r.URL.Query().Get("pane") != "hc:t1kc" || r.URL.Query().Get("path") != vidA {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "video/mp4")
-		_, _ = w.Write([]byte("mp4-bytes"))
-	}))
-	t.Cleanup(srv.Close)
-	remoteSel.Backend = herdr.NewChatBackend("hq", srv.URL)
-	machSel.Backend = herdr.NewChatBackend("hq", srv.URL)
+	// Where the chat's players and pictures read them (a click on a card:
+	// TestHdFarFileCardOpens).
+	remoteSel.Backend = herdr.NewChatBackend("hq", "http://127.0.0.1:1")
+	machSel.Backend = herdr.NewChatBackend("hq", "http://127.0.0.1:1")
 
 	if u := hdcSentURL(remoteSel, vidA); !strings.Contains(u, "/api/herdr/sent?pane=hc%3At1kc&path=") {
 		t.Fatalf("remote hdcSentURL = %q", u)
 	}
 	if u := hdcSentURL(machSel, vidA); !strings.Contains(u, "/api/herdr/machine/read?") || !strings.Contains(u, "machine=linux-box") {
 		t.Fatalf("machine hdcSentURL = %q", u)
-	}
-	a := &App{ctx: context.Background()}
-	localCopy, err := a.hdcSentDownload(remoteSel, vidA)
-	if err != nil {
-		t.Fatalf("hdcSentDownload: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(localCopy)) })
-	if filepath.Base(localCopy) != "ichor_promo_A_35mm_soviet_ichor.mp4" {
-		t.Fatalf("local copy name = %q", localCopy)
-	}
-	b, err := os.ReadFile(localCopy)
-	if err != nil || string(b) != "mp4-bytes" {
-		t.Fatalf("downloaded bytes = %q, err=%v", string(b), err)
 	}
 }

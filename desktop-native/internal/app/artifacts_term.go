@@ -70,6 +70,7 @@ type artTermState struct {
 	creating   bool
 	wasVisible bool
 	focusReq   bool
+	quiet      bool // on screen since the chat is (artState.termQuiet)
 	copyReq    bool
 	copyClear  bool // let go of the selection once copied (artTermClipKey)
 	pasteReq   bool
@@ -228,7 +229,7 @@ func (a *App) artTermAutoCreate(s *artState, hasAgent bool) {
 		return // the frame that lays the area out comes first
 	}
 	st.autoDone = true
-	a.artTermCreate(s)
+	a.artTermMake(s, !st.quiet && !s.termQuiet)
 }
 
 // artTermSizedWait is how long a terminal waits for the tab to be laid out.
@@ -282,7 +283,10 @@ func (st *artTermState) add(a *App, id, name string) *artTermSession {
 }
 
 // create is createTerminal: "Terminal N", made active.
-func (a *App) artTermCreate(s *artState) {
+func (a *App) artTermCreate(s *artState) { a.artTermMake(s, true) }
+
+// artTermMake is artTermCreate, taking the keyboard or leaving it where it is.
+func (a *App) artTermMake(s *artState, focus bool) {
 	st := &s.term
 	c := s.cl(a)
 	if c == nil || s.wsID == "" || st.creating {
@@ -308,7 +312,7 @@ func (a *App) artTermCreate(s *artState) {
 				st.add(a, id, name)
 			}
 			st.active = id
-			st.focusReq = true
+			st.focusReq = st.focusReq || focus
 			a.artHdTermUsed(s) // hd_art.go
 		})
 	}()
@@ -570,7 +574,8 @@ func (a *App) artTerminalTab(c *ui.Context, p *theme.Palette, s *artState, visib
 		st.load(a, s)
 	}
 	if visible && !st.wasVisible {
-		st.focusReq = true // the visibility effect: fit, then focus
+		st.quiet, s.termQuiet = s.termQuiet, false
+		st.focusReq = !st.quiet // the visibility effect: fit, then focus
 		st.autoDone = false
 		st.areaCols, st.areaRows, st.areaAsked, st.areaKnown = 0, 0, false, false
 		if ss := st.activeSession(); ss != nil {

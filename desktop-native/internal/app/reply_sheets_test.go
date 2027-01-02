@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/herdr"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
 func sheetJPEG(w, h int) []byte {
@@ -34,6 +36,12 @@ func sheetJPEG(w, h int) []byte {
 // sheetRig draws the files of a reply, w wide, with a server that has a page
 // for each path in faces and the text of each in notes.
 func sheetRig(t *testing.T, w int, faces map[string][]byte, notes map[string]string, files func(a *App, c *ui.Context) []replyFile) (*App, *ui.Tester, func(what string, ok func() bool)) {
+	t.Helper()
+	return sheetRigIn(t, func() *theme.Palette { return paletteSoftDark }, w, faces, notes, files)
+}
+
+// sheetRigIn is sheetRig in a theme that may change while it is looked at.
+func sheetRigIn(t *testing.T, look func() *theme.Palette, w int, faces map[string][]byte, notes map[string]string, files func(a *App, c *ui.Context) []replyFile) (*App, *ui.Tester, func(what string, ok func() bool)) {
 	t.Helper()
 	prev := i18n.Language()
 	i18n.SetLanguage("en")
@@ -59,8 +67,8 @@ func sheetRig(t *testing.T, w int, faces map[string][]byte, notes map[string]str
 	a.post = func(fn func()) { ch <- fn }
 	a.client = api.NewClient(srv.URL)
 	t.Cleanup(func() { a.Close(); srv.Close(); i18n.SetLanguage(prev) })
-	p := paletteSoftDark
 	tt := ui.NewTester(func(c *ui.Context) {
+		p := look()
 		ui.Column(c).Fill().Padding(20).Background(p.Background).Children(func() {
 			a.replyFiles(c.Key("files"), p, files(a, c))
 		})
@@ -218,6 +226,63 @@ func TestReplySheetsWithoutAPage(t *testing.T) {
 	}
 }
 
+// A note's page is paper of the theme's own: dark with light words in a dark
+// theme, white in a light one, and it turns with the theme while it is on the
+// screen. A PDF keeps the page it was made with.
+func TestReplySheetNoteFollowsTheTheme(t *testing.T) {
+	faces := map[string][]byte{"/o/report.pdf": sheetJPEG(420, 594)}
+	notes := map[string]string{"/o/plan.md": "# Annual plan\n\nWhat we do next year, and what we leave out.\n\n- Phones first\n- Then the desk\n\n## Money\n\nThe same as this year, spent earlier.\n"}
+	seeThrough := *theme.Dark()
+	seeThrough.Background = seeThrough.Background.Alpha(.3)
+	for _, tc := range []struct {
+		name string
+		p    *theme.Palette
+	}{{"light", theme.Light()}, {"dark", theme.Dark()}, {"softdark", theme.SoftDark()}, {"seethrough", &seeThrough}} {
+		p := theme.Light() // and turns to tc.p with the page there
+		var ran []string
+		a, tt, wait := sheetRigIn(t, func() *theme.Palette { return p }, 420, faces, notes, func(a *App, c *ui.Context) []replyFile {
+			return []replyFile{sheetTestFile(a, "/o/plan.md", "", &ran), sheetTestFile(a, "/o/report.pdf", "", &ran)}
+		})
+		wait("both pages", func() bool {
+			return tt.HasText("Annual plan") && a.gwThumbFit("/api/files-abs-face?path=%2Fo%2Freport.pdf", 3.2*sheetH, 2*sheetH).src != nil
+		})
+		p = tc.p
+		tt.SetScale(2)
+		bgdSettle(tt)
+		img := tt.Image()
+		if dir := os.Getenv("ALMA_SHEET_SHOTS"); dir != "" {
+			if f, err := os.Create(filepath.Join(dir, "note-"+tc.name+".png")); err == nil {
+				_ = png.Encode(f, img)
+				f.Close()
+			}
+		}
+		// The margin of a page is its paper; the lightest and the darkest
+		// point on it are its paper and its ink, whichever way round.
+		look := func(what string) (paper, low, high int) {
+			b, _ := tt.Find("Open " + what)
+			low = 255
+			for y := int(2 * (b.Y + 6)); y < int(2*(b.Y+sheetMinH-6)); y++ {
+				for x := int(2 * (b.X + 6)); x < int(2*(b.X+70)); x++ {
+					v := int(img.RGBAAt(x, y).G)
+					low, high = min(low, v), max(high, v)
+				}
+			}
+			return int(img.RGBAAt(int(2*(b.X+5)), int(2*(b.Y+6))).G), low, high
+		}
+		paper, low, high := look("plan.md")
+		if tc.p.Dark {
+			if page := int(tc.p.Background.G); paper > 80 || paper < page+10 || low < paper-2 || high < 190 {
+				t.Errorf("%s: a note on paper %d (the page is %d), from %d to %d", tc.name, paper, page, low, high)
+			}
+		} else if paper != 255 || low > 70 {
+			t.Errorf("%s: a note on paper %d, from %d to %d", tc.name, paper, low, high)
+		}
+		if paper, _, _ := look("report.pdf"); paper < 210 {
+			t.Errorf("%s: a PDF on paper %d", tc.name, paper)
+		}
+	}
+}
+
 // The pointer on a file's name in the text lifts that file's sheet: its own
 // button comes up as with the pointer on the sheet itself.
 func TestReplySheetFollowsItsName(t *testing.T) {
@@ -267,6 +332,7 @@ func TestHdcFileLinkLabel(t *testing.T) {
 		{"/out/report.pdf", "the report", ""},
 		{"/work/app/main.go", "/work/app/main.go", ""},
 		{"/out/all.zip", "/out/all.zip", "all.zip"},
+		{"/out/all.zip", "all.zip", "all.zip"},
 	} {
 		if got := hdcFileLinkLabel(link(tc.path), tc.text); got != tc.want {
 			t.Errorf("%q written %q shows %q, want %q", tc.path, tc.text, got, tc.want)

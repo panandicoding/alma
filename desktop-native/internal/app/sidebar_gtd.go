@@ -987,9 +987,7 @@ func (a *App) sbGtdRow(c *ui.Context, p *theme.Palette, it *sbGtdItem, t *api.Th
 			var arrow func()
 			if it.nest.kids > 0 { // fork_nest.go: a source folds its forks
 				arrow = func() {
-					var over bool
-					fold, over = a.sbNestFold(c, id, it.nest.kids, tfg)
-					canArchive = a.sbFoldStill(it.key, over, canArchive)
+					fold = a.sbNestFold(c, id, it.nest.kids, tfg)
 				}
 			}
 			if renaming {
@@ -999,7 +997,7 @@ func (a *App) sbGtdRow(c *ui.Context, p *theme.Palette, it *sbGtdItem, t *api.Th
 				}
 			} else {
 				var lit *sbLit
-				sbFoldAfter(c, func() ui.Element {
+				box := sbFoldAfter(c, func() ui.Element {
 					wt, tfg := a.sbTitleFace(p, id, active || sideActive, unread, tfg)
 					tt := ui.Text(c, title).TextAlign(ui.Start).MaxLines(1).Ellipsis("…").
 						FontSize(mgText).LineHeight(lhSm).FontWeight(wt).TextColor(tfg)
@@ -1007,8 +1005,16 @@ func (a *App) sbGtdRow(c *ui.Context, p *theme.Palette, it *sbGtdItem, t *api.Th
 					lit.lightAll(marks...)
 					return a.gwcRedact(tt, tfg, gwcBar)
 				}, arrow)
+				var now float32
+				if canArchive {
+					now = denGap + 22
+				}
 				if tag, ok := a.sbProjectTag(c, p, t); ok && (a.sbBusy(id) || unread && !canArchive) {
 					tag.MarginEnd(9.75) // clear of the spinner/dot at the row's end
+					now = 9.75
+				}
+				if !sel {
+					sbFoldRoom(box, arrow, denGap+22, now) // lead_nest.go: Archive's
 				}
 				lit.lightAll(a.sbDraftPen(c, p, id, 12))
 			}

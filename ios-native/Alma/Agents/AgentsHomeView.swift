@@ -357,6 +357,8 @@ private final class AgentsFrozenState {
     /// The tabs out of the list's own sections: put off until later, or
     /// marked Done, those under a Done one with it.
     var away: Set<String> = []
+    /// `away` without those Unread Only leaves out.
+    var putAway: Set<String> = []
     /// The tabs Unread Only leaves out, in `away` too.
     var read: Set<String> = []
     /// `nest` the other way round: each lead's workers' tabs.
@@ -792,6 +794,7 @@ struct AgentsHomeView: View {
         let _ = frozen.index(snapshot, at: clock, needsYou: active ? agents?.needsYou ?? [] : nil)
         let _ = frozen.nest = workOutSwarmNest(snapshot)
         let _ = frozen.away = AgentAttention.away(done: doneTabs, under: frozen.wholeNest).union(later.keys)
+        let _ = frozen.putAway = frozen.away
         let _ = frozen.read = unreadOnly && AgentSearch.terms(query).isEmpty ? readTabs(snapshot, urgent: urgent) : []
         let _ = frozen.away.formUnion(frozen.read)
         let _ = frozen.workers = AgentAttention.workers(snapshot, under: frozen.nest)
@@ -1504,11 +1507,11 @@ struct AgentsHomeView: View {
     // MARK: Done
 
     /// The chats marked Done, and when. The computer takes one out as soon
-    /// as it works or asks again, or a message is sent to it.
+    /// as it works or asks something new, or a message is sent to it.
     private var doneTabs: [String: Date] { fleet?.doneTabs ?? [:] }
 
     /// Whether the chat can be marked Done: its computer keeps the marks,
-    /// and nothing in it works or waits.
+    /// and nothing in it works.
     private func canDone(_ tab: HerdrTab, _ snapshot: HerdrSnapshot) -> Bool {
         fleet?.keepsDone(tab.id) == true && AgentAttention.canSettle(tab.id, snapshot, under: frozen.under, activeLeadPanes: app.workingHerdrLeadPaneIds)
     }
@@ -1536,9 +1539,15 @@ struct AgentsHomeView: View {
             do {
                 try await agents.setDone(tab.id, done)
             } catch {
+                let shown = toast == nil || toast?.id == said
+                // A computer with an older Alma won't mark a chat that asks:
+                // its question is handled, as it was before.
+                if done, shown, (error as? AgentError)?.code == "busy", let asks = agents.needsYou.first(where: { $0.tabID == tab.id }) {
+                    return handle(asks)
+                }
                 Haptics.notify(.error)
                 // The note said it was done: it says why it isn't instead.
-                guard toast == nil || toast?.id == said else { return }
+                guard shown else { return }
                 withAnimation(Motion.snappy) { toast = UndoNote(text: error.localizedDescription, undo: nil) }
             }
         }
@@ -3065,7 +3074,7 @@ struct AgentsHomeView: View {
         guard let ws = current(snapshot) else { return TitleFace() }
         let ids = Set(ws.ids)
         return TitleFace(name: ws.label, icon: fleet?.workspaceIcon(of: ws),
-                         waits: snapshot.panes.contains { $0.agentStatus == .blocked && $0.agent != nil && !ids.contains($0.workspaceID) })
+                         waits: snapshot.asking(away: frozen.putAway).contains { !ids.contains($0.workspaceID) })
     }
 
     private func menuShown(_ snapshot: HerdrSnapshot) -> Bool {
@@ -3097,7 +3106,7 @@ struct AgentsHomeView: View {
         var rows: [AttachMenuItem] = []
         if !treeOn, snapshot.workspaces.count > 1 {
             let chosen = current(snapshot)?.id
-            let waiting = snapshot.panes.reduce(into: [String: Int]()) { if $1.agent != nil, $1.agentStatus == .blocked { $0[$1.workspaceID, default: 0] += 1 } }
+            let waiting = snapshot.asking(away: frozen.putAway).reduce(into: [String: Int]()) { $0[$1.workspaceID, default: 0] += 1 }
             func pick(_ id: String) { withAnimation(Motion.snappy) { selected = id } }
             rows.append(AttachMenuItem(title: String(localized: "All"), image: "square.stack", checked: chosen == nil) { pick("") })
             for ws in snapshot.workspaces(sortedBy: spaceSort, pinned: pinnedWorkspaceIDs) {
@@ -3251,7 +3260,7 @@ struct AgentsHomeView: View {
     @ViewBuilder
     private func sideSwitch(_ agents: AgentFleet?) -> some View {
         if let sidePick, workspaceID == nil {
-            SideSwitch(side: .herdr, desktop: app.hasScreen(on: agents?.primary?.scope)) { side in
+            SideSwitch(side: .herdr, desktop: app.offersScreen(on: agents?.primary?.scope)) { side in
                 if side == .screen {
                     guard app.status.isOnline else { return }
                     desktop = ScreenLiveModel(app: app, computer: agents?.primary?.scope)
@@ -3520,14 +3529,14 @@ struct AgentsHomeView: View {
         // The title's menu switches them.
         case .title: EmptyView()
         case .chips:
-            WorkspaceBar(snapshot: snapshot, selected: $selected, muted: fleet?.muted ?? [], pinned: pinnedWs, inset: boxGutter, machine: machine) { workspaceMenu($0) }
+            WorkspaceBar(snapshot: snapshot, selected: $selected, away: frozen.putAway, muted: fleet?.muted ?? [], pinned: pinnedWs, inset: boxGutter, machine: machine) { workspaceMenu($0) }
         case .cards:
-            WorkspaceCards(faces: WorkspaceFace.all(snapshot, muted: fleet?.muted ?? [], sort: spaceSort, pinned: pinnedWs, icons: fleet?.workspaceIcons ?? [:], machine: machine), selected: $selected, inset: boxGutter, placement: cardsAsRows(snapshot) ? cardsPlacement : .header, links: links) { workspaceMenu($0) }
+            WorkspaceCards(faces: WorkspaceFace.all(snapshot, away: frozen.putAway, muted: fleet?.muted ?? [], sort: spaceSort, pinned: pinnedWs, icons: fleet?.workspaceIcons ?? [:], machine: machine), selected: $selected, inset: boxGutter, placement: cardsAsRows(snapshot) ? cardsPlacement : .header, links: links) { workspaceMenu($0) }
         case .tree:
             // The folders are the list itself (treeSection).
             EmptyView()
         case .deck:
-            WorkspaceDeck(faces: WorkspaceFace.all(snapshot, muted: fleet?.muted ?? [], sort: spaceSort, pinned: pinnedWs, machine: machine), selected: $selected, inset: boxGutter) { workspaceMenu($0) }
+            WorkspaceDeck(faces: WorkspaceFace.all(snapshot, away: frozen.putAway, muted: fleet?.muted ?? [], sort: spaceSort, pinned: pinnedWs, machine: machine), selected: $selected, inset: boxGutter) { workspaceMenu($0) }
         }
     }
 
@@ -3580,15 +3589,13 @@ enum AgentAttention {
     }
 
     /// Whether a chat can be marked Done: it has a row of its own, and no
-    /// agent in it or listed under it works or asks. One out of quota has
-    /// stopped.
+    /// agent in it or listed under it works. One that asks can: you have read
+    /// the question and let it be; only its next one brings the chat back.
     static func canSettle(_ tab: String, _ snapshot: HerdrSnapshot, under: [String: String], activeLeadPanes: Set<String> = []) -> Bool {
         guard under[tab] == nil else { return false }
         let tabs = [tab] + under.lazy.filter { $0.value == tab }.map(\.key)
         return !tabs.contains { id in
-            snapshot.panes(inTab: id).contains {
-                atWork($0, activeLeadPanes) || ($0.agent != nil && $0.agentStatus == .blocked && $0.usageLimit == nil)
-            }
+            snapshot.panes(inTab: id).contains { atWork($0, activeLeadPanes) }
         }
     }
 
@@ -4295,6 +4302,8 @@ private struct ParentFoldLabel: View {
 private struct WorkspaceBar<Menu: View>: View {
     let snapshot: HerdrSnapshot
     @Binding var selected: String
+    /// The chats marked Done or put off: what they ask waits on nobody.
+    var away: Set<String> = []
     var muted: Set<String>
     var pinned: [String] = []
     var inset: CGFloat = Theme.Spacing.gutter
@@ -4304,12 +4313,13 @@ private struct WorkspaceBar<Menu: View>: View {
 
     var body: some View {
         let pinnedSet = Set(pinned)
+        let waiting = Set(snapshot.asking(away: away).map(\.workspaceID))
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip(String(localized: "All"), id: "", waiting: false)
                     ForEach(snapshot.workspaces(sortedBy: spaceSort, pinned: pinned)) { ws in
-                        chip(ws.label, machine: machine(ws), id: ws.id, muted: ws.ids.contains(where: muted.contains), pinned: ws.ids.contains(where: pinnedSet.contains), waiting: snapshot.panes.contains { $0.workspaceID == ws.id && $0.agentStatus == .blocked })
+                        chip(ws.label, machine: machine(ws), id: ws.id, muted: ws.ids.contains(where: muted.contains), pinned: ws.ids.contains(where: pinnedSet.contains), waiting: !waiting.isDisjoint(with: ws.ids))
                             .contextMenu { menu(ws) }
                     }
                 }

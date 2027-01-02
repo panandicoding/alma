@@ -668,7 +668,7 @@ func (a *App) ux34SubmitBlank(parentID, draftKey, text string) bool {
 
 	ux34Busy[draftKey] = true
 	cl := a.client
-	run := s.side.run[draftKey]
+	run := a.ux34CanRun(draftKey)
 	var wsID string
 	if parentThread != nil && parentThread.WorkspaceID != nil {
 		wsID = *parentThread.WorkspaceID
@@ -764,7 +764,7 @@ func (a *App) ux34SubmitBlank(parentID, draftKey, text string) bool {
 			}
 			ts := a.state(tw.ID)
 			ts.data = tw
-			side := &ux34Side{Parent: parentID, Base: len(tw.Messages), Run: s.side.run[draftKey], Title: question, At: nowMs(), Agent: ref}
+			side := &ux34Side{Parent: parentID, Base: len(tw.Messages), Run: run, Title: question, At: nowMs(), Agent: ref}
 			side.Shared = ux34Same(side, ux34RecordOf(tw.Metadata))
 			ux34Load()[tw.ID] = side
 			a.mergeThreadMeta(tw.Thread)
@@ -1205,7 +1205,10 @@ func (a *App) ux34CanRun(key string) bool {
 		return sd.Run
 	}
 	if ux34IsDraftKey(key) {
-		return a.artSFor(false).side.run[key]
+		if on, set := a.artSFor(false).side.run[key]; set {
+			return on
+		}
+		return truthy(a.settingAt(sideChatRunPath))
 	}
 	return false
 }
@@ -1222,15 +1225,11 @@ func (a *App) ux34SetCanRun(key string, on bool) {
 	if s.side.run == nil {
 		s.side.run = map[string]bool{}
 	}
-	if on {
-		s.side.run[key] = true
-	} else {
-		delete(s.side.run, key)
-	}
+	s.side.run[key] = on // off too: new ones may start able to run
 }
 
-// ux34RunRow is the one switch above the side chat's composer: off (the
-// default), a side question only reads; on, it may run commands and edit
+// ux34RunRow is the one switch above the side chat's composer: off, where it
+// starts unless Settings → Chat says otherwise, a side question only reads; on, it may run commands and edit
 // files beside the main chat without touching it (Discord: xiaoyumuxi).
 // Bring back is at its other end once there is something to bring.
 func (a *App) ux34RunRow(c *ui.Context, p *theme.Palette, key string) {

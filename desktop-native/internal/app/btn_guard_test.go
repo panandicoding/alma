@@ -58,7 +58,6 @@ var btnGuardAllow = map[string]bool{
 	"hdc_rewind.go:hdcRewindList":                 true,
 	"hdc_rewind.go:hdcRewindOptions":              true,
 	"hdc_subagents.go:hdcSubagentPrompt":          true,
-	"hdc_subagents.go:hdcSubagentRow":             true,
 	"hds_accounts.go:hdsAccountChip":              true,
 	"hds_dialogs.go:hdsNewWorkspaceDialog":        true,
 	"hds_dialogs.go:hdsSessionTitles":             true,

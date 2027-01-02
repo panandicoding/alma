@@ -76,6 +76,42 @@ func sfaOn(tt *ui.Tester, s string, row ui.Rect) (ui.Rect, bool) {
 
 func sfaMid(r ui.Rect) (x, y float32) { return r.X + r.W/2, r.Y + r.H/2 }
 
+// sfaStill moves the pointer over the row of the chat called s: onto its
+// title, then onto its arrow, then away. The button that comes out must not
+// move the arrow (X: @LockUrLep). It returns where the arrow is, with the
+// pointer on it.
+func sfaStill(t *testing.T, a *App, tt *ui.Tester, s, arrow, button string) ui.Rect {
+	t.Helper()
+	tt.Move(800, 600)
+	shgSettle(tt)
+	row := sfaTitle(t, a, tt, s)
+	at, ok := sfaOn(tt, arrow, row)
+	if !ok {
+		t.Fatalf("no arrow on %q", s)
+	}
+	if r, ok := sfaOn(tt, button, row); ok {
+		t.Errorf("%s is out at %v with the pointer elsewhere", button, r)
+	}
+	x, y := sfaMid(at)
+	for _, p := range []struct {
+		on   string
+		x, y float32
+	}{{"title", row.X + 20, row.Y + row.H/2}, {"arrow", x, y}} {
+		tt.Move(p.x, p.y)
+		shgSettle(tt)
+		if now, ok := sfaOn(tt, arrow, row); !ok || now != at {
+			t.Errorf("%q: the arrow went from %v to %v with the pointer on the %s", s, at, now, p.on)
+		}
+		r, ok := sfaOn(tt, button, row)
+		if !ok {
+			t.Errorf("%q: no %s with the pointer on the %s", s, button, p.on)
+		} else if r.X < at.X+at.W-3.5 {
+			t.Errorf("%q: %s at %v lies over the arrow at %v", s, button, r, at)
+		}
+	}
+	return at
+}
+
 func TestSbFoldAfterTitle(t *testing.T) {
 	const hide, show = "Hide its threads", "Show its threads"
 	for _, mode := range []string{"simple", "project", "gtd"} { // smart categories fold no chats
@@ -107,36 +143,13 @@ func TestSbFoldAfterTitle(t *testing.T) {
 				}
 			}
 
-			// Straight onto the arrow of a long title: nothing comes out at
-			// the row's end to push it from under the pointer.
-			long := sfaTitle(t, a, tt, sfaLong)
-			at, _ := sfaOn(tt, hide, long)
-			tt.Move(sfaMid(at))
-			shgSettle(tt)
-			if now, ok := sfaOn(tt, hide, long); !ok || now != at {
-				t.Errorf("the arrow went from %v to %v under the pointer", at, now)
-			}
-			if r, ok := sfaOn(tt, "Archive", long); ok {
-				t.Errorf("Archive came out at %v with the pointer on the arrow", r)
+			// The row's buttons come out under the pointer, and the arrow
+			// stays where it is, on the title and on the arrow itself.
+			var at ui.Rect
+			for _, s := range []string{sfaShort, sfaLong} {
+				at = sfaStill(t, a, tt, s, hide, "Archive")
 			}
 			shgShot(t, tt.Image(), "fold-"+mode+"-on-arrow")
-
-			// On the title the buttons come as ever, and stay out when the
-			// pointer goes on to the arrow.
-			tt.Move(long.X+20, long.Y+long.H/2)
-			shgSettle(tt)
-			if _, ok := sfaOn(tt, "Archive", long); !ok {
-				t.Errorf("no Archive with the pointer on the title: %q", tt.Texts())
-			}
-			at, _ = sfaOn(tt, hide, long)
-			tt.Move(sfaMid(at))
-			shgSettle(tt)
-			if now, ok := sfaOn(tt, hide, long); !ok || now != at {
-				t.Errorf("coming from the title, the arrow went from %v to %v", at, now)
-			}
-			if _, ok := sfaOn(tt, "Archive", long); !ok {
-				t.Error("Archive went as the pointer came to the arrow from the title")
-			}
 
 			tt.ClickAt(sfaMid(at))
 			tt.Move(800, 600)

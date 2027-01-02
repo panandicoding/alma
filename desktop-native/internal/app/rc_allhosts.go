@@ -308,6 +308,37 @@ func (a *App) rcAllReveal(c *ui.Context) {
 	}
 }
 
+// rcNewOn names the computer the pen starts a chat on while All computers
+// is listed, "" otherwise.
+func (r *App) rcNewOn() string {
+	if !r.rcAllOn() {
+		return ""
+	}
+	id := r.rc.sel
+	if id == "" {
+		id = herdr.LocalHostID
+	}
+	if h := r.rcHost(id); h != nil {
+		return hdsHostName(h)
+	}
+	return ""
+}
+
+// rcAllNew is the + on a computer's heading: a new chat there, as herdr's
+// list has it (hds_newtab_host.go; GitHub: #1360).
+func (r *App) rcAllNew(c *ui.Context, p *theme.Palette, side *App, h rcAllHost) {
+	x := h.app
+	if x == nil || !x.threadsReady {
+		return
+	}
+	label := i18n.T("herdr.newTab.in", "New in {{name}}", "name", hdsHostName(&h.host))
+	b := sbHeadButton(c, p, "new", sbIPlus, label).Tooltip(label)
+	b.Margin(-2, -sbHeadBtnOut, -2, 0)
+	if b.Clicked() {
+		r.rcAllDo(side, x, x.newChat)
+	}
+}
+
 // rcAllSection is one computer's part: its name, then its bots and chats.
 func (r *App) rcAllSection(c *ui.Context, p *theme.Palette, side *App, h rcAllHost) {
 	name := hdsHostName(&h.host)
@@ -318,6 +349,7 @@ func (r *App) rcAllSection(c *ui.Context, p *theme.Palette, side *App, h rcAllHo
 		if look != nil && look.text != "" {
 			ui.Text(c, look.text).FontSize(hdsSubFs()).TextColor(p.MutedForeground.Alpha(0.8)).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
 		}
+		r.rcAllNew(c, p, side, h)
 	})
 	note := func(text string) {
 		ui.Text(c.Key("note"), text).FillWidth().Padding(2, 8, 4, 8).FontSize(hdsSubFs()).LineHeight(1.5).

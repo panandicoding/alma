@@ -207,12 +207,12 @@ func (l *BrowserLive) sound(msg map[string]any) {
 		setVolume, stop := remoteAudioOut(a)
 		l.mu.Lock()
 		l.setVolume, l.stopAudio = setVolume, stop
-		muted, closed := l.st.Muted, l.closed
+		gain, closed := l.gain(), l.closed
 		l.mu.Unlock()
 		if closed && stop != nil {
 			stop()
-		} else if muted && setVolume != nil {
-			setVolume(0)
+		} else if gain != 1 && setVolume != nil {
+			setVolume(gain)
 		}
 	}
 	if !heard && l.onChange != nil {
@@ -220,18 +220,31 @@ func (l *BrowserLive) sound(msg map[string]any) {
 	}
 }
 
+// gain is what the tab's sound is played at. Under mu.
+func (l *BrowserLive) gain() float64 {
+	if l.st.Muted {
+		return 0
+	}
+	return soundGain(l.st.Volume)
+}
+
 // SetMuted silences the tab here (it still plays there).
 func (l *BrowserLive) SetMuted(muted bool) {
+	l.turn(func(st *BrowserLiveState) { st.Muted = muted })
+}
+
+// SetVolume is how loud the tab plays here, 0 to 1.
+func (l *BrowserLive) SetVolume(v float64) {
+	l.turn(func(st *BrowserLiveState) { st.Volume = v })
+}
+
+func (l *BrowserLive) turn(set func(*BrowserLiveState)) {
 	l.mu.Lock()
-	l.st.Muted = muted
-	setVolume := l.setVolume
+	set(&l.st)
+	setVolume, gain := l.setVolume, l.gain()
 	l.mu.Unlock()
 	if setVolume != nil {
-		v := 1.0
-		if muted {
-			v = 0
-		}
-		setVolume(v)
+		setVolume(gain)
 	}
 	if l.onChange != nil {
 		l.onChange()

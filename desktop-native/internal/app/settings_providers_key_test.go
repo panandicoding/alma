@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/alma/desktop-native/internal/api"
 )
 
 // keyServer answers /api/providers as alma-server does: a second record of
@@ -86,7 +88,7 @@ func (s *keyServer) writes() []string {
 func keyPage(t *testing.T, s *keyServer, id string, dark bool) *settingsHarness {
 	t.Helper()
 	prev := frQsProbe
-	frQsProbe = func() []string { return nil }
+	frQsProbe = func(*api.Client) []string { return nil }
 	t.Cleanup(func() { frQsProbe = prev })
 	if s.list == nil {
 		s.list = []map[string]any{}

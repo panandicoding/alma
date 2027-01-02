@@ -386,11 +386,7 @@ func (a *App) generalCodingAgent(c *ui.Context, p *theme.Palette) {
 		cur, _ := a.edFavorite()
 		if v, ok := s.rowSelect(c, p, "editor", cur, edOptions()); ok {
 			if v == edChoose {
-				win := s.win
-				if win == nil {
-					win = a.win
-				}
-				a.edPick(win, nil)
+				a.edPick(a.settingsParent(), nil)
 				return
 			}
 			artPrefSet(edPref, v)

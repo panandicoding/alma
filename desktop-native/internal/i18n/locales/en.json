@@ -1875,7 +1875,9 @@
             "newChats": {
                 "lastUsed": "Last used",
                 "model": "Model",
-                "effort": "Thinking depth"
+                "effort": "Thinking depth",
+                "sideChatRun": "Side chats can run commands",
+                "sideChatRunDesc": "And change files. Each side chat has its own switch"
             },
             "incognitoByDefault": "Start new chats in incognito",
             "openLinksInApp": "Open links in the built-in browser",
@@ -2121,6 +2123,7 @@
                 "connectedNow": "Connected now",
                 "lastSeen": "Last seen {{when}}",
                 "justNow": "just now",
+                "rename": "Rename phone",
                 "remove": "Remove phone",
                 "removeTitle": "Remove “{{name}}”?",
                 "removeDescription": "This phone loses access to this computer and stops getting notifications from it. To use it again, scan the pairing code on this page.",
@@ -3894,9 +3897,9 @@
             "moreProviders": "More providers",
             "failed": "Couldn't connect: {{error}}",
             "keyRefused": "{{provider}} didn't accept this key. Check that it's complete and still active.",
+            "keyElsewhere": "For a key from another service, choose Custom.",
             "noModels": "No models were found for this provider.",
             "noEnabledTitle": "No models are enabled",
-            "noEnabledBody": "Enable at least one model in Settings to start chatting.",
             "enableModels": "Enable models in Settings"
         },
         "heroTitle": "Where shall we begin?",
@@ -5447,8 +5450,6 @@
         },
         "resizeColumn": "Drag to resize, double-click to fit",
         "railPin": "Keep toolbar open",
-        "dockPin": "Keep open in this chat",
-        "dockUnpin": "Stop keeping open",
         "railUnpin": "Auto-hide toolbar",
         "railShow": "Show toolbar",
         "showExplorer": "Show explorer",
@@ -6678,6 +6679,7 @@
             "asksFirst": "{{name}} asks something before it starts. Answer it above, then send your message.",
             "agentFailed": "{{agent}} didn't start",
             "elsewhere": "In another workspace",
+            "otherComputer": "On another computer",
             "title": "New chat",
             "hintStart": "start",
             "hintWorkspace": "workspace",
@@ -7051,6 +7053,7 @@
             "exitFullScreen": "Exit Full Screen",
             "pip": "Picture in Picture",
             "newWindow": "Open in New Window",
+            "volume": "Volume",
             "bringBack": "Bring Back",
             "inWindow": "Showing in its own window",
             "inPip": "Showing in Picture in Picture",
@@ -7263,6 +7266,19 @@
             "bypassTip": "Full access (skip prompts) · Click to switch",
             "restartNote": "Switching restarts {{name}} and keeps this session.",
             "sleepNote": "Applies when this chat wakes."
+        },
+        "codexHooks": {
+            "more": "Show more events",
+            "trustAll": "Trust all",
+            "trust": "Trust this hook",
+            "skip": "Don't trust",
+            "next": "Show the next one"
+        },
+        "ompAsk": {
+            "progress": "{{answered}} of {{total}} answered",
+            "review": "Send these answers?",
+            "noAnswer": "Not answered",
+            "more": "Show more choices"
         },
         "prompt": {
             "waiting": "Waiting for you",

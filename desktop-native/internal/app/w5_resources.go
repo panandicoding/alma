@@ -275,8 +275,13 @@ func (a *App) w5ReplyFile(c *ui.Context, p *theme.Palette, r msgResource, ws str
 		tip = title
 	}
 	place := replyFileLoc(path, title, hdcHome())
+	far := a.artWorkspaceIsRemote(a.artS())
+	local, here := !webFileUI && !far && !a.rcRemote(), ""
+	if local && filepath.IsAbs(path) {
+		here = path
+	}
 	it := replyItem{
-		mark:    replyFileMark(c, p, path, act.isDir && !artIsBundleExt(path)),
+		mark:    a.replyFileMark(c, p, msgBasename(tip), here, act.isDir && !artIsBundleExt(path)),
 		title:   title,
 		tip:     func(t ui.Element) { t.Tooltip(tip) },
 		place:   place,
@@ -288,8 +293,7 @@ func (a *App) w5ReplyFile(c *ui.Context, p *theme.Palette, r msgResource, ws str
 	if act.arrow != nil {
 		it.act = &replyAction{icon: act.arrowIcon, label: act.arrowLabel, run: act.arrow}
 	}
-	far := a.artWorkspaceIsRemote(a.artS())
-	f := replyFile{item: it, run: act.open, path: path, local: !webFileUI && !far && !a.rcRemote()}
+	f := replyFile{item: it, run: act.open, path: path, local: local}
 	if f.local && !act.isDir {
 		f.item.place = replyFileSized(place, path)
 	}

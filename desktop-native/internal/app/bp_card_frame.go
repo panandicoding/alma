@@ -16,11 +16,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/yetone/alma/desktop-native/internal/api"
@@ -57,9 +59,65 @@ type bpgCardMeta struct {
 	version   int
 	herdrPane string
 	herdrPath string
-	herdrBase string
-	herdrHTTP *http.Client
 	seamless  bool
+	// far: the card is a pane's of another computer, computer by name, whose
+	// own Alma (owner, nil when it can't be asked) has the page and shares it.
+	far      bool
+	computer string
+	owner    *api.Client
+}
+
+// cardClient asks the Alma that has meta's card.
+func (a *App) cardClient(meta bpgCardMeta) (*api.Client, error) {
+	switch {
+	case meta.far && meta.owner == nil:
+		return nil, cardNoWay(meta.computer)
+	case meta.far:
+		return meta.owner, nil
+	case a.client == nil:
+		return nil, errors.New("server unavailable")
+	}
+	return a.client, nil
+}
+
+// cardSaid is a failure in the words it is shown with.
+type cardSaid struct {
+	kind cardErrKind
+	msg  string
+}
+
+func (e *cardSaid) Error() string { return e.msg }
+
+func cardNoWay(computer string) error {
+	return &cardSaid{cardErrOther, i18n.T("herdr.empty.unreachable", "Can't reach {{name}}", "name", computer)}
+}
+
+// cardErrFrom is err, from a card on another computer, said so that it is
+// plain which computer has the trouble: the way there, or that computer's
+// own share server and sign-in, which are not this one's.
+func (a *App) cardErrFrom(meta bpgCardMeta, err error) error {
+	computer := meta.computer
+	if !meta.far {
+		if a.client == nil || !a.client.Remote {
+			return err
+		}
+		computer = a.rcSide().name
+	}
+	var said *cardSaid
+	if err == nil || computer == "" || errors.As(err, &said) {
+		return err
+	}
+	var ae *api.Error
+	if errors.As(err, &ae) && ae.Code != "" { // from the way there: the card routes give no code
+		if ae.Code == "host_unreachable" || ae.Message == "" {
+			return cardNoWay(computer)
+		}
+		return &cardSaid{cardErrOther, ae.Message}
+	}
+	if kind, msg := cardClassifyShareError(err); kind != cardErrOther {
+		return &cardSaid{kind, computer + ": " + msg}
+	}
+	return err
 }
 
 type cardErrKind int
@@ -180,6 +238,10 @@ func cardClassifyShareError(err error) (cardErrKind, string) {
 	if err == nil {
 		return cardErrNone, ""
 	}
+	var said *cardSaid
+	if errors.As(err, &said) {
+		return said.kind, said.msg
+	}
 	var ae *api.Error
 	if errors.As(err, &ae) {
 		low := strings.ToLower(ae.Message)
@@ -228,7 +290,8 @@ func cardShareIsOutdated(share *api.CardShare, in *bpgInput, meta bpgCardMeta) b
 	if share.CurrentHash != "" {
 		return share.CurrentHash != share.PublishedHash
 	}
-	if meta.cardID == "" && in != nil && in.html != "" && !strings.Contains(in.html, "/api/cards/herdr/asset?") {
+	if meta.cardID == "" && in != nil && in.html != "" && !strings.Contains(in.html, "/api/cards/herdr/asset?") &&
+		!strings.Contains(in.html, "/api/herdr/machine/read?") {
 		sum := sha256.Sum256([]byte(in.html))
 		return hex.EncodeToString(sum[:]) != share.PublishedHash
 	}
@@ -299,11 +362,14 @@ func (a *App) cardSharesReloadRefresh(refresh bool) {
 // cardSharesRefreshMeta refreshes share metadata (?refresh=1) for either a
 // remote computer Herdr card or the local server when opening the bar.
 func (a *App) cardSharesRefreshMeta(meta bpgCardMeta) {
-	if meta.herdrBase != "" && meta.herdrHTTP != nil {
-		ctx := a.ctx
+	if meta.far {
+		client, ctx := meta.owner, a.ctx
+		if client == nil {
+			return
+		}
 		go func() {
-			var res api.CardShareList
-			if err := api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodGet, "/api/cards/shares?refresh=1", nil, &res); err != nil {
+			res, err := client.ListCardSharesRefresh(ctx, true)
+			if err != nil {
 				return
 			}
 			a.update(func() {
@@ -573,32 +639,80 @@ func (a *App) cardOpenButtonAction(key string, in *bpgInput, meta bpgCardMeta, d
 
 func (a *App) cardOpenInBrowser(key string, in *bpgInput, meta bpgCardMeta, dark bool, mods ui.Modifiers) {
 	req := a.cardShareReq(key, in, meta, dark, 0)
-	client := a.client
+	client, err := a.cardClient(meta)
+	if err == nil && client.Remote {
+		if webFileUI && meta.far {
+			a.cardExportOffline(in, meta, dark)
+		} else {
+			a.cardOpenCopy(client, req, meta)
+		}
+		return
+	}
 	ctx := a.ctx
 	go func() {
 		var u string
-		var err error
-		if meta.herdrBase != "" && meta.herdrHTTP != nil {
-			var res api.CardPreviewResp
-			err = api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodPost, "/api/cards/preview", req, &res)
-			if err == nil && res.Path != "" {
-				u = strings.TrimRight(meta.herdrBase, "/") + res.Path
-			}
-		} else if client != nil {
-			res, e := client.CreateCardPreview(ctx, req)
-			err = e
-			if res != nil {
+		err := err
+		if err == nil {
+			var res *api.CardPreviewResp
+			if res, err = client.CreateCardPreview(ctx, req); res != nil {
 				u = res.URL
 			}
 		}
 		a.update(func() {
 			if err != nil || u == "" {
-				a.showToast(i18n.T("cards.openFailed", "Couldn't open card in browser"))
+				a.cardOpenFailed(meta, err)
 				return
 			}
 			a.cardOpenURL(u, mods)
 		})
 	}()
+}
+
+// cardOpenFile is hooked by unit tests, as cardOpenExternal is.
+var cardOpenFile = func(p string) {
+	if mygo.App.IsReady() {
+		_ = mygo.Shell.OpenPath(p)
+	}
+}
+
+// cardOpenCopy opens another computer's card from a file of its own here,
+// pictures and all. Its address on that computer is no address for a
+// browser: the page could read it, and with it reach all of that Alma.
+func (a *App) cardOpenCopy(client *api.Client, req api.CardShareReq, meta bpgCardMeta) {
+	ctx := a.ctx
+	go func() {
+		out := ""
+		b, err := client.ExportCard(ctx, req)
+		if err == nil {
+			name := rcBase(req.HerdrPath)
+			if name == "" {
+				name = "card"
+			}
+			if low := strings.ToLower(name); !strings.HasSuffix(low, ".html") && !strings.HasSuffix(low, ".htm") {
+				name += ".html"
+			}
+			out, err = rcCopyPath("card\x00"+req.SourceKey, name)
+		}
+		if err == nil {
+			err = os.WriteFile(out, b, 0o600)
+		}
+		a.update(func() {
+			if err != nil {
+				a.cardOpenFailed(meta, err)
+				return
+			}
+			cardOpenFile(out)
+		})
+	}()
+}
+
+func (a *App) cardOpenFailed(meta bpgCardMeta, err error) {
+	msg := i18n.T("cards.openFailed", "Couldn't open card in browser")
+	var said *cardSaid
+	if errors.As(a.cardErrFrom(meta, err), &said) {
+		msg = said.msg
+	}
+	a.showToast(msg)
 }
 
 func (a *App) cardPublishShare(key string, in *bpgInput, meta bpgCardMeta, dark bool, expiresInDays int) {
@@ -610,21 +724,13 @@ func (a *App) cardPublishShare(key string, in *bpgInput, meta bpgCardMeta, dark 
 	st.busy[skey] = true
 	st.clearErr(skey)
 	req := a.cardShareReq(key, in, meta, dark, expiresInDays)
-	client := a.client
+	client, err := a.cardClient(meta)
 	ctx := a.ctx
 	go func() {
 		var res *api.CardShare
-		var err error
-		if meta.herdrBase != "" && meta.herdrHTTP != nil {
-			var out api.CardShare
-			err = api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodPost, "/api/cards/share", req, &out)
-			if err == nil {
-				res = &out
-			}
-		} else if client != nil {
+		err := err
+		if err == nil {
 			res, err = client.ShareCard(ctx, req)
-		} else {
-			err = fmt.Errorf("server unavailable")
 		}
 		a.update(func() {
 			delete(st.busy, skey)
@@ -634,7 +740,7 @@ func (a *App) cardPublishShare(key string, in *bpgInput, meta bpgCardMeta, dark 
 				}
 				// Said in the panel it opens, under the button that was
 				// pressed; a toast over it said the same twice.
-				st.setErr(skey, err)
+				st.setErr(skey, a.cardErrFrom(meta, err))
 				st.openKey = skey
 				return
 			}
@@ -663,29 +769,18 @@ func (a *App) cardUpdateExpiry(skey string, meta bpgCardMeta, days int) {
 	}
 	st.busy[skey] = true
 	st.clearErr(skey)
-	client := a.client
+	client, err := a.cardClient(meta)
 	ctx := a.ctx
 	go func() {
 		var res *api.CardShare
-		var err error
-		if meta.herdrBase != "" && meta.herdrHTTP != nil {
-			var out api.CardShare
-			d := days
-			err = api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodPatch, "/api/cards/share", api.CardSharePatchReq{
-				SourceKey:     skey,
-				Slug:          cur.Slug,
-				ExpiresInDays: &d,
-			}, &out)
-			if err == nil {
-				res = &out
-			}
-		} else if client != nil {
+		err := err
+		if err == nil {
 			res, err = client.UpdateCardShareExpiry(ctx, skey, cur.Slug, days)
 		}
 		a.update(func() {
 			delete(st.busy, skey)
 			if err != nil {
-				msg := st.setErr(skey, err)
+				msg := st.setErr(skey, a.cardErrFrom(meta, err))
 				a.showToast(msg)
 				return
 			}
@@ -708,29 +803,18 @@ func (a *App) cardUpdatePasscode(skey string, meta bpgCardMeta, passcode string)
 	}
 	st.busy[skey] = true
 	st.clearErr(skey)
-	client := a.client
+	client, err := a.cardClient(meta)
 	ctx := a.ctx
 	go func() {
 		var res *api.CardShare
-		var err error
-		if meta.herdrBase != "" && meta.herdrHTTP != nil {
-			var out api.CardShare
-			p := passcode
-			err = api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodPatch, "/api/cards/share", api.CardSharePatchReq{
-				SourceKey: skey,
-				Slug:      cur.Slug,
-				Passcode:  &p,
-			}, &out)
-			if err == nil {
-				res = &out
-			}
-		} else if client != nil {
+		err := err
+		if err == nil {
 			res, err = client.UpdateCardSharePasscode(ctx, skey, cur.Slug, passcode)
 		}
 		a.update(func() {
 			delete(st.busy, skey)
 			if err != nil {
-				msg := st.setErr(skey, err)
+				msg := st.setErr(skey, a.cardErrFrom(meta, err))
 				a.showToast(msg)
 				return
 			}
@@ -757,26 +841,17 @@ func (a *App) cardStopShare(skey, slug string, meta bpgCardMeta) {
 	}
 	st.busy[skey] = true
 	st.clearErr(skey)
-	client := a.client
+	client, err := a.cardClient(meta)
 	ctx := a.ctx
 	go func() {
-		var err error
-		if meta.herdrBase != "" && meta.herdrHTTP != nil {
-			q := url.Values{}
-			if skey != "" {
-				q.Set("sourceKey", skey)
-			}
-			if slug != "" {
-				q.Set("slug", slug)
-			}
-			err = api.CardHTTPDo(ctx, meta.herdrBase, meta.herdrHTTP, http.MethodDelete, "/api/cards/share?"+q.Encode(), nil, nil)
-		} else if client != nil {
+		err := err
+		if err == nil {
 			err = client.UnshareCard(ctx, skey, slug)
 		}
 		a.update(func() {
 			delete(st.busy, skey)
 			if err != nil {
-				msg := st.setErr(skey, err)
+				msg := st.setErr(skey, a.cardErrFrom(meta, err))
 				a.showToast(msg)
 				if a.settingsOpen {
 					a.dataSToast(toastError, msg)
@@ -794,7 +869,9 @@ func (a *App) cardStopShare(skey, slug string, meta bpgCardMeta) {
 }
 
 func (a *App) cardExportOffline(in *bpgInput, meta bpgCardMeta, dark bool) {
-	if a.client == nil {
+	client, err := a.cardClient(meta)
+	if err != nil {
+		a.cardOpenFailed(meta, err)
 		return
 	}
 	q := url.Values{}
@@ -814,11 +891,7 @@ func (a *App) cardExportOffline(in *bpgInput, meta bpgCardMeta, dark bool) {
 	if dark {
 		q.Set("theme", "dark")
 	}
-	base := a.client.Base
-	if meta.herdrBase != "" {
-		base = strings.TrimRight(meta.herdrBase, "/")
-	}
-	cardOpenExternal(base + "/api/cards/export?" + q.Encode())
+	cardOpenExternal(cardPageURL(client.Base + "/api/cards/export?" + q.Encode()))
 }
 
 // bpgRewriteCardAssets replaces relative `./assets/<name>` with absolute loopback
@@ -832,7 +905,7 @@ func (a *App) bpgRewriteCardAssets(html, cardID string) string {
 	base := a.client.Own("/api/cards/" + url.PathEscape(cardID) + "/assets")
 	return bpgAssetRe.ReplaceAllStringFunc(html, func(m string) string {
 		name := strings.TrimPrefix(m, "./assets/")
-		return base + "/" + url.PathEscape(name)
+		return cardPageURL(base + "/" + url.PathEscape(name))
 	})
 }
 
@@ -1042,7 +1115,7 @@ func (a *App) bpCardFrame(c *ui.Context, p *theme.Palette, key string, in *bpgIn
 							ui.Text(c, errText).FontSize(12).LineHeight(1.4).TextColor(p.Destructive).Shrink(1).MinWidth(0)
 						})
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-							if meta.herdrBase == "" {
+							if !meta.far {
 								if bpCardMiniBtn(c.Key("err-settings"), p, siSettings, T("cards.openShareSettings", "Share settings"), false).Clicked() {
 									a.openSettingsTab("data", dataSharedPagesAnchor)
 								}

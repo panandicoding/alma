@@ -79,6 +79,19 @@ func (a *App) palAgentHosts() []hdsSel {
 	return out
 }
 
+// palAgentLists is the chats of each of hosts, one that several of them list
+// only once (hds_once.go).
+func (a *App) palAgentLists(hosts []hdsSel) [][]herdr.Conversation {
+	r := a.rcRoot()
+	lists := make([][]herdr.Conversation, len(hosts))
+	for i, hs := range hosts {
+		act := hs.Activity.State()
+		lists[i] = r.hdsConversations(hs, &act, "")
+	}
+	lists, _ = a.pal.agentOnce.of(hosts, lists, time.Now().UnixMilli())
+	return lists
+}
+
 // palAgentCount changes when chats come or go while the panel is open.
 func (a *App) palAgentCount() int {
 	n := 0
@@ -108,15 +121,16 @@ func (a *App) palAgentRow(hs hdsSel, cv herdr.Conversation) palRow {
 
 // palAgentRows is the chats named by query, and those that only said it.
 func (a *App) palAgentRows(query string) (named, said []palRow) {
-	r, q := a.rcRoot(), strings.TrimSpace(query)
+	q := strings.TrimSpace(query)
 	if q == "" {
 		return nil, nil
 	}
 	ask := &a.pal.agentAsk
 	inTitle := map[string]bool{}
-	for _, hs := range a.palAgentHosts() {
-		act, snap := hs.Activity.State(), hs.State.Snapshot
-		list := r.hdsConversations(hs, &act, "")
+	hosts := a.palAgentHosts()
+	lists := a.palAgentLists(hosts)
+	for i, hs := range hosts {
+		snap, list := hs.State.Snapshot, lists[i]
 		var by []herdr.Conversation
 		for _, cv := range list {
 			hay := hdsConvHay(snap, cv)
@@ -161,10 +175,10 @@ func (a *App) palAgentRows(query string) (named, said []palRow) {
 }
 
 // palAgentWhy is the line that shows why a chat not named by q was found:
-// its task or its folder. "" when it was the project or the agent, which the
-// row shows already.
+// its task, its terminal's title or its folder. "" when it was the project or
+// the agent, which the row shows already.
 func palAgentWhy(q string, cv herdr.Conversation) string {
-	for _, s := range []string{herdr.LatestTask(cv.Pane, cv.Title), herdr.ShortCwd(cv.Pane.Cwd)} {
+	for _, s := range []string{herdr.LatestTask(cv.Pane, cv.Title), cv.Pane.Title, herdr.ShortCwd(cv.Pane.Cwd)} {
 		for _, w := range strings.Fields(q) {
 			if s != "" && hdsSearchMatch(w, s) {
 				return s
@@ -197,9 +211,9 @@ func (a *App) palRecentAgents() []palRow {
 	var all []chat
 	byKey := map[string]chat{}
 	hosts := a.palAgentHosts()
-	for _, hs := range hosts {
-		act := hs.Activity.State()
-		for _, cv := range r.hdsConversations(hs, &act, "") {
+	lists := a.palAgentLists(hosts)
+	for i, hs := range hosts {
+		for _, cv := range lists[i] {
 			x := chat{hs, cv}
 			all = append(all, x)
 			byKey[hs.Host.ID+"\x00"+cv.RowID()] = x
@@ -210,9 +224,10 @@ func (a *App) palRecentAgents() []palRow {
 		if !ok || pane == "" {
 			return ""
 		}
-		for _, hs := range hosts {
+		for i, hs := range hosts {
 			if hs.Host.ID == host {
-				return host + "\x00" + herdr.ConversationRowID(hs.State.Snapshot, pane)
+				at := a.pal.agentOnce.at(hdsOnceRow{i, herdr.ConversationRowID(hs.State.Snapshot, pane)})
+				return hosts[at.host].Host.ID + "\x00" + at.row
 			}
 		}
 		return ""

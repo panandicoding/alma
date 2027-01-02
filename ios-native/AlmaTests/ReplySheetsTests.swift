@@ -56,6 +56,35 @@ final class ReplySheetsTests: XCTestCase {
         XCTAssertLessThanOrEqual(NotePage.lines(String(repeating: "a\n", count: 400), kind: "txt").count, 24)
     }
 
+    /// A note's page is paper of the page's own: dark with light words on a
+    /// dark page, white on a light one. A PDF keeps the page it was made with.
+    func testANoteFollowsTheLook() throws {
+        let note = FileFaces.shared.face("/tmp/look.md", scope: "look"), pdf = FileFaces.shared.face("/tmp/look.pdf", scope: "look")
+        FileFaces.shared.put(NotePage.draw("# Plan\n\nWhat we do next year.\n\n- Phones first\n- Then the desk", kind: "md"), path: "/tmp/look.md", scope: "look")
+        FileFaces.shared.put(Self.page(.white, CGSize(width: 210, height: 297)), path: "/tmp/look.pdf", scope: "look")
+        /// Its paper, and the darkest and the lightest point on it.
+        func look(_ face: FileFace, _ kind: String, _ scheme: ColorScheme) throws -> (paper: Int, low: Int, high: Int) {
+            let renderer = ImageRenderer(content: SheetPaper(face: face, kind: kind).frame(width: 93, height: 132).environment(\.colorScheme, scheme))
+            renderer.scale = 3
+            let image = try XCTUnwrap(renderer.cgImage)
+            let w = image.width, h = image.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            let context = try XCTUnwrap(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let green = { (x: Int, y: Int) in Int(px[(y * w + x) * 4 + 1]) }
+            let all = stride(from: 12, to: h - 12, by: 1).flatMap { y in stride(from: 12, to: w - 12, by: 1).map { green($0, y) } }
+            return (green(12, 12), all.min() ?? 0, all.max() ?? 0)
+        }
+        let dark = try look(note, "md", .dark), light = try look(note, "md", .light)
+        XCTAssertEqual(dark.paper, 0x2d, accuracy: 3)
+        XCTAssertGreaterThan(dark.high, 180, "light words")
+        XCTAssertGreaterThanOrEqual(dark.low, dark.paper - 3, "nothing darker than the paper")
+        XCTAssertEqual(light.paper, 255, accuracy: 1)
+        XCTAssertLessThan(light.low, 90, "dark words")
+        XCTAssertGreaterThan(try look(pdf, "pdf", .dark).paper, 210)
+    }
+
     // MARK: what is kept
 
     func testAFaceIsKeptAndDrawnAgain() throws {

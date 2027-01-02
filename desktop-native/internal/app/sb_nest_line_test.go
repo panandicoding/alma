@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,10 +118,11 @@ func TestSbNestLink(t *testing.T) {
 	}
 }
 
-// What is drawn, in every layout, light and dark: from under a parent's
-// title to the middle of its last chat's the line has no gap, no stretch
-// drawn twice and nothing under it, each chat has its arm, and no title is
-// touched.
+// What is drawn, in every layout, light and dark: from the foot of a
+// parent's row to the middle of its last chat's title the line has no gap,
+// no stretch drawn twice and nothing under it, each chat has its arm, and
+// nothing of it is in a row's ground, which shows when the row is the open
+// one (user feedback: 「这条线为什么还超出了一部分」).
 func TestSbNestLinesMeet(t *testing.T) {
 	i18n.SetLanguage("en")
 	s := func(v string) *string { return &v }
@@ -167,6 +169,9 @@ func TestSbNestLinesMeet(t *testing.T) {
 					a.sb.smart.state.Assignments[id] = api.SmartAssignment{CategoryID: "c1"}
 				}
 				a.current = "b" // lit, the line beside it
+				if dark {
+					a.current = "l" // lit, the line under it
+				}
 				a.sb.smart.rev++
 				a.sbTouch()
 				tt := ui.NewTester(a.View, 1100, 760)
@@ -179,11 +184,17 @@ func TestSbNestLinesMeet(t *testing.T) {
 				if dir := os.Getenv("ALMA_E2E_SHOTS"); dir != "" {
 					leadNestShot(tt, filepath.Join(dir, "nest-"+name+".png"))
 				}
-				at := map[string]ui.Rect{}
+				at, rows := map[string]ui.Rect{}, map[string]ui.Rect{}
 				for id, title := range titles {
-					for _, r := range tt.FindAll(title) { // the title, not the row's label or the page's
-						if old, ok := at[id]; r.X < a.sb.width && (!ok || r.X > old.X) {
+					for _, r := range tt.FindAll(title) { // the title, not the page's; its row by the label
+						if r.X >= a.sb.width {
+							continue
+						}
+						if old, ok := at[id]; !ok || r.X > old.X {
 							at[id] = r
+						}
+						if old, ok := rows[id]; !ok || r.X < old.X {
+							rows[id] = r
 						}
 					}
 					if _, ok := at[id]; !ok {
@@ -194,12 +205,13 @@ func TestSbNestLinesMeet(t *testing.T) {
 					t.Fatalf("drawn in %q", a.retroName(dark))
 				}
 				img := tt.Image()
-				foot := 11 // from a title's middle to where the line under it has begun
-				if retro != "" && mode == "project" {
-					foot += 18 // under its second line (QQ2006's is the lowest)
+				for _, ids := range [][]string{{"l", "a", "b", "c"}, {"a", "aa", "ab"}} {
+					var in, on []ui.Rect
+					for _, id := range ids {
+						in, on = append(in, at[id]), append(on, rows[id])
+					}
+					nestTreeDrawn(t, img, retro != "", on, in)
 				}
-				nestTreeDrawn(t, img, foot, at["l"], at["a"], at["b"], at["c"])
-				nestTreeDrawn(t, img, foot, at["a"], at["aa"], at["ab"])
 				if at["aa"].X <= at["a"].X+8 || at["a"].X <= at["l"].X+8 || at["a"].X != at["c"].X {
 					t.Errorf("the steps: %v", at)
 				}
@@ -208,10 +220,12 @@ func TestSbNestLinesMeet(t *testing.T) {
 	}
 }
 
-// nestTreeDrawn checks the line from a parent's title to its chats' (2 px to
-// a point).
-func nestTreeDrawn(t *testing.T, img image.Image, foot int, parent ui.Rect, kids ...ui.Rect) {
+// nestTreeDrawn checks the line from a parent's row to its chats' (2 px to a
+// point): rows are theirs, the parent's first, and titles what they say.
+func nestTreeDrawn(t *testing.T, img image.Image, retro bool, rows, titles []ui.Rect) {
 	t.Helper()
+	parent, kids := titles[0], titles[1:]
+	foot := int(math.Ceil(float64(rows[0].Y+rows[0].H) * 2))
 	ink := func(x, y int) int { // how far a pixel is from what is left of the line
 		r, g, b, _ := img.At(x, y).RGBA()
 		R, G, B, _ := img.At(x-7, y).RGBA()
@@ -224,7 +238,7 @@ func nestTreeDrawn(t *testing.T, img image.Image, foot int, parent ui.Rect, kids
 	mid := func(r ui.Rect) int { return int((r.Y + r.H/2) * 2) }
 	last := kids[len(kids)-1]
 	// The column: inked halfway between the first two rows' middles.
-	from, probe := mid(parent)+2*foot, mid(kids[0])-16
+	from, probe := foot+1, mid(kids[0])-16
 	col := -1
 	for x := int(kids[0].X*2) - 2; x > int(kids[0].X*2)-60; x-- {
 		if ink(x, probe) > 12 && ink(x, mid(last)-16) > 12 && ink(x+7, probe) > 12 { // not what is right of it
@@ -235,6 +249,17 @@ func nestTreeDrawn(t *testing.T, img image.Image, foot int, parent ui.Rect, kids
 	if col < 0 {
 		t.Errorf("no line left of the chats at x %.1f", kids[0].X)
 		return
+	}
+	if in := float32(col)/2 - parent.X; in < 3 || in > 7 {
+		t.Errorf("the line stands %.1f in from the title over it, not under its first letter", in)
+	}
+	if !retro { // whose rows have a second line and borders there
+		for y := foot - 12; y < foot-1; y++ {
+			if v := ink(col, y); v > 3 {
+				t.Errorf("the line is in the row over it at y %.1f, %.1f over its foot (%d)", float32(y)/2, float32(foot-y)/2, v)
+				break
+			}
+		}
 	}
 	lo, hi := 1<<30, 0
 	for y := from; y < mid(last)-12; y++ {
@@ -251,7 +276,19 @@ func nestTreeDrawn(t *testing.T, img image.Image, foot int, parent ui.Rect, kids
 	if v := ink(col, mid(last)+10); v > 12 {
 		t.Errorf("the line runs on under the last chat (%d)", v)
 	}
-	for _, k := range kids {
+	for i, k := range kids {
+		row := rows[i+1]
+		for x := int(row.X*2) + 2; !retro && x < int(k.X*2)-2; x++ {
+			r, g, b, _ := img.At(x, mid(k)).RGBA()
+			R, G, B, _ := img.At(x, mid(k)-10).RGBA()
+			if d := max(r, R) - min(r, R) + max(g, G) - min(g, G) + max(b, B) - min(b, B); d>>8 > 3 {
+				t.Errorf("the arm is %.1f inside the row at y %.1f", float32(x)/2-row.X, row.Y)
+				break
+			}
+		}
+		if air := row.X - float32(col)/2; air < 6 {
+			t.Errorf("no room for an arm: the line is %.1f from the row at y %.1f", air, row.Y)
+		}
 		arm := 0
 		for y := mid(k) - 4; y <= mid(k)+4; y++ {
 			r, g, b, _ := img.At(col+10, y).RGBA()

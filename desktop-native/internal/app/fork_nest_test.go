@@ -224,7 +224,7 @@ func TestForkNestGtdSidebar(t *testing.T) {
 	if fork.Y <= src.Y {
 		t.Errorf("the fork (y %.1f) is not under its source (y %.1f)", fork.Y, src.Y)
 	}
-	if d := fork.X - src.X; d < 12 || d > 20 {
+	if d := fork.X - src.X; d < 16 || d > 24 {
 		t.Errorf("the fork's title at x %.1f, its source's at %.1f: want one step in", fork.X, src.X)
 	}
 	if d := src.X - other.X; d < -1 || d > 1 {

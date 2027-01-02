@@ -38,6 +38,9 @@ struct SettingsView: View {
     @State private var showsAdvanced = false
     /// The Mac a Forget is waiting to be confirmed for.
     @State private var forgetting: Pairing?
+    /// The computer being named on this phone, and what is typed for it.
+    @State private var renaming: Pairing?
+    @State private var newName = ""
     @State private var adding = false
 
     /// The current device's dot: green connected, amber connecting,
@@ -52,6 +55,11 @@ struct SettingsView: View {
 
     private func presenceDot(_ color: Color) -> some View {
         Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+    }
+
+    private func rename(_ p: Pairing) {
+        newName = p.alias ?? ""
+        renaming = p
     }
 
     /// Asks the relay about the devices not on screen, now and every 20 s
@@ -80,7 +88,12 @@ struct SettingsView: View {
             }
         case .connecting: Text("Connecting…").foregroundStyle(.secondary)
         // One line: the row under Connection has the rest.
-        case .offline(let m): Text(app.relaySignInBlocks ? app.relaySignIn?.title ?? m : m).foregroundStyle(Theme.Status.waiting)
+        case .offline(let m):
+            switch app.trouble {
+            case .computerAway?: Text(app.pairing.map { app.offlineLine($0.id) } ?? m).foregroundStyle(Theme.Status.waiting)
+            case .phoneOffline?: Text("No internet on this phone").foregroundStyle(Theme.Status.waiting)
+            default: Text(app.relaySignInBlocks ? app.relaySignIn?.title ?? m : m).foregroundStyle(Theme.Status.waiting)
+            }
         case .unpaired: Text("Not paired").foregroundStyle(.secondary)
         }
     }
@@ -219,7 +232,7 @@ struct SettingsView: View {
                                     } else if let state = app.presence[p.id] {
                                         HStack(spacing: 5) {
                                             presenceDot(state == .online ? Theme.Status.done : Color(.systemGray3))
-                                            Text(state == .online ? "Online" : "Offline")
+                                            Text(state == .online ? String(localized: "Online") : app.offlineLine(p.id))
                                                 .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                         }
                                     } else {
@@ -242,6 +255,14 @@ struct SettingsView: View {
                             if !p.isDemo {
                                 Button("Forget", role: .destructive) { forgetting = p }
                                     .tint(Theme.Swipe.destructive)
+                                Button("Rename") { rename(p) }
+                                    .tint(Theme.Swipe.neutral)
+                            }
+                        }
+                        .contextMenu {
+                            if !p.isDemo {
+                                Button { rename(p) } label: { Label("Rename…", systemImage: "pencil") }
+                                Button(role: .destructive) { forgetting = p } label: { Label("Forget", systemImage: "trash") }
                             }
                         }
                     }
@@ -271,6 +292,20 @@ struct SettingsView: View {
                 } else if let p = app.pairing {
                     Section(app.pairings.count > 1 ? p.title : String(localized: "Connection")) {
                         RelaySignInRow()
+                        Button { rename(p) } label: {
+                            LabeledContent {
+                                HStack(spacing: SettingsGrid.trailingMinX) {
+                                    Text(p.title).lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            } label: {
+                                Text("Name").foregroundStyle(Theme.Text.primary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("settings.device.name")
                         LabeledContent("Host", value: p.link.host)
                         LabeledContent("Encryption", value: p.link.e2e ? String(localized: "End-to-end") : String(localized: "Transport only"))
                         LabeledContent("Paired", value: p.pairedAt.formatted(date: .abbreviated, time: .shortened))
@@ -573,6 +608,15 @@ struct SettingsView: View {
             } message: { _ in
                 Text("You'll need to scan the QR code again to reconnect.")
             }
+            .alert("Rename Device", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
+                TextField(p.ownName, text: $newName)
+                    .accessibilityIdentifier("settings.device.rename")
+                Button("Cancel", role: .cancel) {}
+                if p.alias != nil {
+                    Button("Use “\(p.ownName)”") { app.rename(p.id, to: "") }
+                }
+                Button("Rename") { app.rename(p.id, to: newName) }
+            }
             .sheet(isPresented: $adding) {
                 PairingView(onDone: { adding = false; dismiss() })
             }
@@ -582,6 +626,7 @@ struct SettingsView: View {
             AppIconStore.shared.refresh()
             #if DEBUG
             if ProcessInfo.processInfo.environment["ALMA_DEV_SCREEN"] == "addmac" { adding = true }
+            if ProcessInfo.processInfo.environment["ALMA_DEV_CONFIRM"] == "rename", let p = app.pairing { rename(p) }
             #endif
             async let update: Void = app.refreshDesktopUpdate()
             let agents = app.agents

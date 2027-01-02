@@ -21,6 +21,17 @@ func TestCommandNotFound(t *testing.T) {
 		{"PS C:\\> pi\npi: The term 'pi' is not recognized as a name of a cmdlet, function, script file, or executable program.", "pi",
 			[]string{"pi: The term 'pi' is not recognized as a name of a cmdlet, function, script file, or executable program."}},
 		{"C:\\>pi\n'pi' is not recognized as an internal or external command,", "pi", []string{"'pi' is not recognized as an internal or external command,"}},
+		// Windows PowerShell and cmd in the language of Windows.
+		{"PS C:\\> pi\npi : Имя \"pi\" не распознано как имя командлета, функции, файла сценария", "pi",
+			[]string{"pi : Имя \"pi\" не распознано как имя командлета, функции, файла сценария"}},
+		{"PS C:\\> pi\npi: Термин \"pi\" не распознается как имя, которое является именем для выполнения", "pi",
+			[]string{"pi: Термин \"pi\" не распознается как имя, которое является именем для выполнения"}},
+		{"PS C:\\> \u0441\u0441pi\n\u0441\u0441pi: Термин \"\u0441\u0441pi\" не распознается как имя", "pi", []string{}},
+		{"PS C:\\> pi\npi : 无法将“pi”项识别为 cmdlet、函数、脚本文件", "pi", []string{"pi : 无法将“pi”项识别为 cmdlet、函数、脚本文件"}},
+		{"C:\\>pi\n'pi' 不是内部或外部命令，也不是可运行的程序", "pi", []string{"'pi' 不是内部或外部命令，也不是可运行的程序"}},
+		{"C:\\>pi\n'pi'은(는) 내부 또는 외부 명령", "pi", []string{"'pi'은(는) 내부 또는 외부 명령"}},
+		{"C:\\>pi\n'pip' 不是内部或外部命令", "pi", []string{}},
+		{"% pi\npi: run 'pi' login first", "pi", []string{}},
 		// Another command missing, or the agent itself saying "not found" about something else.
 		{"zsh: command not found: pip\n% ", "pi", []string{}},
 		{"% pi\n pi v1.8.0\n Warning: No models available", "pi", []string{}},

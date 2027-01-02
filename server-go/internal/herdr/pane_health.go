@@ -800,32 +800,9 @@ func CodexScreenShowsNewSession(screen string) bool {
 	if WaitsOnPerson(clean) || PickerOpen(clean) {
 		return false
 	}
-	rows := crlf.Split(clean, -1)
-	for i, l := range rows {
-		rows[i] = trimEndJS(l)
-	}
-	composerIdx := -1
-	for i := len(rows) - 1; i >= 0; i-- {
-		if !codexRow.MatchString(rows[i]) {
-			continue
-		}
-		end := i + 1
-		for end < len(rows) && rows[end] != "" {
-			end++
-		}
-		footerOK := true
-		for _, l := range rows[end:] {
-			if l != "" && !codexLead.MatchString(l) {
-				footerOK = false
-				break
-			}
-		}
-		if footerOK {
-			composerIdx = i
-			break
-		}
-	}
-	if composerIdx < 0 {
+	rows := codexRows(clean)
+	_, composerIdx, _, ok := codexBox(rows)
+	if !ok {
 		return false
 	}
 	// The banner is a row of its own: "new session" inside an answer whose

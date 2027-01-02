@@ -1,6 +1,9 @@
 package app
 
 import (
+	"math"
+	"net/url"
+	pathpkg "path"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -44,12 +47,19 @@ func hdcNamedFile(dest string) string {
 
 // hdcFileLinkLabel is Options.LinkLabel in an agent's reply.
 func hdcFileLinkLabel(dest, text string) string {
+	text = strings.TrimSpace(text)
 	p := hdcNamedFile(dest)
+	name := rcBase(p)
+	if p == "" {
+		name = hdcWebFile(dest)
+	}
+	if name != "" && text == name {
+		return name // in words, not code: the icon says it is a file
+	}
 	if p == "" {
 		return msgLinkLabel(dest, text)
 	}
-	name := rcBase(p)
-	if !strings.ContainsAny(text, `/\`) || rcBase(strings.TrimSpace(text)) != name {
+	if !strings.ContainsAny(text, `/\`) || rcBase(text) != name {
 		return "" // the agent's own words for it
 	}
 	switch strings.ToLower(strings.TrimSuffix(name, "."+msgExt(name))) {
@@ -61,29 +71,67 @@ func hdcFileLinkLabel(dest, text string) string {
 	return name
 }
 
-// hdcFileLinkIcon is Options.LinkIcon there: the file's icon, or what next
-// has for the link.
-func hdcFileLinkIcon(ink ui.Color, next func(dest string, size float32) (markdown.InlineObject, bool)) func(dest string, size float32) (markdown.InlineObject, bool) {
+// hdcWebFile is the name of the file a web address gives, or "": a release's
+// IchorCast-0.42.1-arm64.dmg is that file to whoever reads the reply, not a page
+// of github.com. Only kinds no site or repository is named like (x.ai).
+func hdcWebFile(dest string) string {
+	u, err := url.Parse(dest)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" {
+		return ""
+	}
+	name := pathpkg.Base(u.Path)
+	switch msgExt(name) {
+	case "dmg", "pkg", "apk", "aab", "ipa", "exe", "msi", "deb", "rpm", "appimage",
+		"zip", "7z", "rar", "tar", "gz", "tgz", "xz", "zst", "bz2",
+		"pdf", "docx", "xlsx", "pptx", "csv", "epub",
+		"mp4", "mov", "webm", "mkv", "mp3", "m4a", "wav", "flac":
+		return name
+	}
+	return ""
+}
+
+// hdcFileHere is where the file a link of the chat being drawn names is on
+// this computer, "" when it isn't.
+func (a *App) hdcFileHere(dest string) string {
+	sel := a.hdcFileSelection()
+	if webFileUI || sel == nil || sel.far() {
+		return ""
+	}
+	abs, _, _, _ := hdcFileLinkPathIn(dest, a.hdcLinkDirs(sel), hdcHome())
+	return abs
+}
+
+// hdcFileLinkIcon is Options.LinkIcon there: the file's icon (file_icon.go),
+// or what next has for the link.
+func (a *App) hdcFileLinkIcon(ink ui.Color, next func(dest string, size float32) (markdown.InlineObject, bool)) func(dest string, size float32) (markdown.InlineObject, bool) {
 	type key struct {
-		icon *ui.SVG
-		size float32
+		name, abs string
+		size      float32
 	}
 	objs := map[key]markdown.InlineObject{}
 	return func(dest string, size float32) (markdown.InlineObject, bool) {
-		path := hdcNamedFile(dest)
-		if path == "" {
+		k := key{size: size}
+		if p := hdcNamedFile(dest); p != "" {
+			k.name, k.abs = rcBase(p), a.hdcFileHere(dest)
+		} else if k.name = hdcWebFile(dest); k.name == "" {
 			if next == nil {
 				return markdown.InlineObject{}, false
 			}
 			return next(dest, size)
 		}
-		k := key{replyFileGlyph(path, false), size}
 		if o, ok := objs[k]; ok {
 			return o, true
 		}
-		g := size * .96
-		o := markdown.InlineObject{Width: g + .3*size, Height: g - .13*size, Depth: .13 * size, Draw: func(p *ui.Painter, r ui.Rect) {
-			p.Icon(k.icon, ui.Rect{X: r.X, Y: r.Y + r.H - g, W: g, H: g}, ink)
+		if len(objs) >= 512 {
+			clear(objs)
+		}
+		// 16 points beside a reply's 14, as in Finder's lists, its middle on
+		// that of the capitals: no line grows for it. Whole points, and so
+		// whole pixels: between them the marks on a page blur away.
+		g := max(16, float32(math.Round(float64(size)*16/14)))
+		under := (g - .72*size) / 2
+		o := markdown.InlineObject{Width: g + .16*size, Height: g - under, Depth: under, Draw: func(p *ui.Painter, r ui.Rect) {
+			a.drawFileIcon(p, ui.Rect{X: r.X, Y: r.Y + r.H - g, W: g, H: g}, k.name, k.abs, false, ink)
 		}}
 		objs[k] = o
 		return o, true

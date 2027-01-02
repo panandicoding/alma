@@ -6,13 +6,8 @@ package app
 // reply cites stay links in its text.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -21,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/yetone/alma/desktop-native/internal/herdr"
@@ -237,8 +231,9 @@ func hdcDirName(p string) string {
 
 // hdcReplyFile is one file of ps's chat (reply_sheets.go), on sel's computer
 // (nil: this one), with what the agent said the file is: a click opens it in
-// its app. On a remote pane or hc machine, opening or revealing downloads the
-// file via the pane's sent-file route first.
+// its app. Another computer's is fetched first, as its page is, from that
+// computer's own files: /api/herdr/sent has only what `alma send` sent, and
+// answered 404 for a file the reply just names.
 func (a *App) hdcReplyFile(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, sel *hdcSel, abs, caption string) replyFile {
 	far := sel.far()
 	title := rcBase(abs)
@@ -246,27 +241,23 @@ func (a *App) hdcReplyFile(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, sel *
 	if !far {
 		home = hdcHome()
 	}
+	here := abs
+	if far || webFileUI || a.rcRemote() {
+		here = ""
+	}
 	place := replyFilePlace(abs, title, home)
 	open := func() {
 		if webFileUI {
-			a.webDownloadPath(a.hdcSide(), abs)
+			a.webDownloadPath(a.hdcSideFor(sel), abs)
 			return
 		}
-		if mygo.App.IsReady() {
-			if far && hdcSentURL(sel, abs) != "" {
-				a.hdcSentOpen(sel, abs, false)
-				return
-			}
-			_ = a.sideOpenPath(a.hdcSide(), abs) // a remote pane's file is on its computer
+		if rcShell.ready() {
+			_ = a.sideOpenPath(a.hdcSideFor(sel), abs)
 		}
 	}
 	reveal := func() {
-		if mygo.App.IsReady() {
-			if far && hdcSentURL(sel, abs) != "" {
-				a.hdcSentOpen(sel, abs, true)
-				return
-			}
-			a.sideReveal(a.hdcSide(), abs)
+		if rcShell.ready() {
+			a.sideReveal(a.hdcSideFor(sel), abs)
 		}
 	}
 	revealLabel := fileRevealLabel() // hdc_linkmenu.go
@@ -275,7 +266,7 @@ func (a *App) hdcReplyFile(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, sel *
 		act = nil // a click on the row downloads it
 	}
 	it := replyItem{
-		mark:    replyFileMark(c, p, abs, false),
+		mark:    a.replyFileMark(c, p, title, here, false),
 		title:   title,
 		tip:     func(t ui.Element) { t.Tooltip(abs) },
 		place:   place,
@@ -609,84 +600,9 @@ func hdcSentURL(sel *hdcSel, abs string) string {
 	return sel.Backend.URL("/api/herdr/sent?pane=" + herdr.EncodeURIComponent(sel.Pane.ID) + "&path=" + herdr.EncodeURIComponent(abs))
 }
 
-// hdcSentDownload fetches a sent file from sel's host into this computer's
-// remote-file cache so the OS can open or reveal it.
-func (a *App) hdcSentDownload(sel *hdcSel, abs string) (string, error) {
-	u := hdcSentURL(sel, abs)
-	if u == "" {
-		return "", os.ErrNotExist
-	}
-	sum := sha256.Sum256([]byte(sel.HostID + "\x00" + sel.Machine + "\x00" + abs))
-	dir := filepath.Join(os.TempDir(), "alma-remote", hex.EncodeToString(sum[:8]))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	name := rcBase(abs)
-	if name == "" || name == "." || name == ".." {
-		name = "file"
-	}
-	out := filepath.Join(dir, name)
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return "", err
-	}
-	var hc http.Client
-	if sel.Backend.HTTP != nil {
-		hc = *sel.Backend.HTTP
-	}
-	hc.Timeout = 0
-	resp, err := hc.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	tmp, err := os.CreateTemp(dir, ".part-*")
-	if err != nil {
-		return "", err
-	}
-	tmpPath := tmp.Name()
-	_, cpErr := io.Copy(tmp, resp.Body)
-	closeErr := tmp.Close()
-	if cpErr != nil {
-		_ = os.Remove(tmpPath)
-		return "", cpErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(tmpPath)
-		return "", closeErr
-	}
-	if err := os.Rename(tmpPath, out); err != nil {
-		_ = os.Remove(tmpPath)
-		return "", err
-	}
-	return out, nil
-}
-
 // plain reports a file that shows as a row, not drawn in the chat itself.
 func (s hdcSent) plain() bool {
 	return !s.widget && msgFileKind(s.path) != "image" && !cvIsVideo("", s.path)
-}
-
-// hdcSentOpen downloads a remote pane's sent file and opens or reveals it.
-func (a *App) hdcSentOpen(sel *hdcSel, abs string, reveal bool) {
-	sd := rcSide{remote: true, host: sel.computer(), name: sel.computerName()}
-	go func() {
-		local, err := a.hdcSentDownload(sel, abs)
-		if err != nil {
-			a.update(func() { a.sideFileError(sd, abs, err) })
-			return
-		}
-		a.update(func() {
-			if reveal {
-				mygo.Shell.ShowItemInFolder(local)
-			} else {
-				_ = mygo.Shell.OpenPath(local)
-			}
-		})
-	}()
 }
 
 // hdcSentVideo plays a video sent via `alma send video|file` inline in the

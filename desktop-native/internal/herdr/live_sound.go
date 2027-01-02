@@ -33,12 +33,34 @@ type liveSound struct {
 	// came is told that the host sends sound, once.
 	came func()
 
-	mu    sync.Mutex
-	told  bool
-	muted bool
+	mu     sync.Mutex
+	told   bool
+	muted  bool
+	volume float64
 }
 
-func newLiveSound(came func()) *liveSound { return &liveSound{came: came} }
+func newLiveSound(came func()) *liveSound { return &liveSound{came: came, volume: 1} }
+
+func (s *liveSound) setVolume(v float64) {
+	s.mu.Lock()
+	s.volume = v
+	s.mu.Unlock()
+}
+
+// gain is what its samples are played at.
+func (s *liveSound) gain() float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return soundGain(s.volume)
+}
+
+// soundGain is the gain of volume v, 0 to 1 as a slider has it. Loudness is
+// heard by ratios: played at v itself, a slider's lower half would do
+// nearly everything.
+func soundGain(v float64) float64 {
+	v = min(1, max(0, v))
+	return v * v
+}
 
 func (s *liveSound) setMuted(m bool) {
 	s.mu.Lock()
@@ -67,11 +89,14 @@ func (s *liveSound) arrived() {
 type soundPlay struct {
 	q     *remoteAudio
 	stop  func()
+	turn  func(gain float64)
+	gain  float64
 	quiet int // frames of silence since the last sound
 }
 
-// push plays interleaved stereo samples, or rests while they are silence.
-func (p *soundPlay) push(s []float32) {
+// push plays interleaved stereo samples at gain, or rests while they are
+// silence.
+func (p *soundPlay) push(s []float32, gain float64) {
 	if loud(s) {
 		p.quiet = 0
 	} else {
@@ -83,14 +108,25 @@ func (p *soundPlay) push(s []float32) {
 		}
 		p.q = newPacedAudio(screenPace)
 		p.q.push(s)
-		_, p.stop = remoteAudioOut(p.q)
+		p.turn, p.stop = remoteAudioOut(p.q)
+		p.gain = 1
+		p.at(gain)
 		return
 	}
 	if p.quiet > int(soundRest/time.Second)*screenPace.rate {
 		p.end()
 		return
 	}
+	p.at(gain)
 	p.q.push(s)
+}
+
+// at has what is played heard at gain.
+func (p *soundPlay) at(gain float64) {
+	if gain != p.gain && p.turn != nil {
+		p.turn(gain)
+	}
+	p.gain = gain
 }
 
 // end stops playing; the next sound starts it again.
@@ -102,7 +138,7 @@ func (p *soundPlay) end() {
 		p.stop()
 	}
 	_ = p.q.Close()
-	p.q, p.stop, p.quiet = nil, nil, 0
+	p.q, p.stop, p.turn, p.quiet = nil, nil, nil, 0
 }
 
 func loud(s []float32) bool {

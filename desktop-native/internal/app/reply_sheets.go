@@ -18,8 +18,9 @@ import (
 // A file a reply hands over is shown as itself: its first page as a small
 // sheet of paper, a picture as the picture. The computer that has the file
 // draws the page (server-go/internal/fileface); notes and data are set here,
-// from their first lines, because Quick Look follows the dark mode and would
-// print them on black paper.
+// from their first lines, in the theme's own paper and ink: a white page would
+// be the brightest thing in a dark chat. A PDF, a document and a picture look
+// the way they were made, whatever the theme.
 //
 // They stand on a shelf, bottom edges level, each over its name and what was
 // said of it; one file alone stands the same way. A file whose page can't be
@@ -445,8 +446,12 @@ func sheetPaper(c *ui.Context, p *theme.Palette, b ui.Element, f *replyFile, fac
 	h = s.AnimateWith("h", h, rowDuration, a2PulseEase)
 	s.Size(w, h).Scale(1-.02*down, 1-.02*down).Translate(0, -lift*up)
 	black := ui.RGB(0, 0, 0)
-	paper := ui.RGB(255, 255, 255)
-	if f.picture || f.video() {
+	paper, ink := ui.RGB(255, 255, 255), ui.RGB(28, 28, 30)
+	note := f.text != ""
+	switch {
+	case note:
+		paper, ink = sheetStock(p)
+	case f.picture || f.video():
 		paper = p.Foreground.Alpha(.05)
 	}
 	s.Background(paper)
@@ -463,7 +468,7 @@ func sheetPaper(c *ui.Context, p *theme.Palette, b ui.Element, f *replyFile, fac
 		case face.src != nil:
 			ui.Image(c.Key("face"), face.src).Size(w, h).Fit(ui.Cover).Radius(r).Opacity(in)
 		case len(face.lines) > 0:
-			sheetText(c.Key("face"), face.lines, w, h, in)
+			sheetText(c.Key("face"), ink, face.lines, w, h, in)
 		}
 		if f.video() && !face.wait {
 			ui.Box(c.Key("play")).Absolute().Left((w-28)/2).Top((h-28)/2).Size(28, 28).Radius(14).Background(black.Alpha(.45)).
@@ -474,9 +479,9 @@ func sheetPaper(c *ui.Context, p *theme.Palette, b ui.Element, f *replyFile, fac
 	})
 	ring := b.FocusVisible()
 	// Paper at full white is the brightest thing on a dark page: it is dimmed
-	// a little until it is looked at.
+	// a little until it is looked at. A note's paper is dark already.
 	dim := float32(0)
-	if p.Dark {
+	if p.Dark && !note {
 		dim = .10 * (1 - up)
 	}
 	s.DrawOver(func(pt *ui.Painter, box ui.Rect) {
@@ -598,9 +603,20 @@ func sheetMark(n *sheetLine, t string, lead int) {
 	n.text = strings.TrimSpace(sheetMarks.Replace(n.text))
 }
 
+// sheetStock is the paper a note is set on and its ink: white in a light
+// theme, a step above the page in a dark one. Always opaque, a see-through
+// window's page too.
+func sheetStock(p *theme.Palette) (paper, ink ui.Color) {
+	if !p.Dark {
+		return ui.RGB(255, 255, 255), ui.RGB(28, 28, 30)
+	}
+	page, ink := p.Background, p.Foreground
+	page.A, ink.A = 255, 255
+	return page.Mix(ink, .09), ink
+}
+
 // sheetText prints them on a sheet w by h.
-func sheetText(c *ui.Context, lines []sheetLine, w, h, in float32) {
-	ink := ui.RGB(28, 28, 30)
+func sheetText(c *ui.Context, ink ui.Color, lines []sheetLine, w, h, in float32) {
 	ui.Column(c).Size(w, h).Clip().Padding(10, 10, 0, 10).PassThrough().Opacity(in).Children(func() {
 		for i, l := range lines {
 			t := ui.Text(c.Key(i), l.text).FontSize(l.size).LineHeight(1.5).FontWeight(l.weight).TextColor(ink.Alpha(.82)).

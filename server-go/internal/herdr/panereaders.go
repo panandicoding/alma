@@ -78,6 +78,12 @@ type subagentsSeen struct {
 	checkedAt float64
 	active    bool
 	again     bool
+
+	// The subagents its subagents started: whether some are at work, and
+	// the state of the files (the transcript's time, the folder's) none
+	// were at, nil before the first look.
+	nested     bool
+	nestedNone *[2]float64
 }
 
 type claudePermSeen struct {
@@ -785,10 +791,7 @@ func (r *PaneReaders) SubagentsRunning(id string, p *jsonx.Object, session any) 
 	}
 	if len(e.pending) == 0 {
 		e.active = false
-		r.mu.Unlock()
-		return false
-	}
-	if fileChanged || now-e.checkedAt >= 2_000 {
+	} else if fileChanged || now-e.checkedAt >= 2_000 {
 		e.checkedAt = now
 		e.active = herdrtranscript.HasLivePendingSubagents(agent, e.file, e.pending, now, herdrtranscript.SubagentCheckOpts{
 			AgyDirs: func() []string { return herdrtranscript.AgyDataDirs(r.home(), r.getenv) },
@@ -809,8 +812,11 @@ func (r *PaneReaders) SubagentsRunning(id string, p *jsonx.Object, session any) 
 			},
 		})
 	}
-	active := e.active
-	again := active && !e.again
+	active, known := e.active, true
+	if !active && agent == herdrtranscript.Claude {
+		active, known = e.nestedAtWork(now)
+	}
+	again := (active || !known) && !e.again
 	if again {
 		e.again = true
 	}
@@ -824,6 +830,57 @@ func (r *PaneReaders) SubagentsRunning(id string, p *jsonx.Object, session any) 
 		})
 	}
 	return active
+}
+
+const (
+	// nestedSettleMS is how long after its files last changed a session is
+	// looked at again before "no nested subagent at work" stands.
+	nestedSettleMS = 5_000
+	// nestedStateWait is how long a pane's state waits for that look when a
+	// turn ends: a chat must not say it is done and take it back.
+	nestedStateWait = 30 * time.Millisecond
+)
+
+// nestedAtWork is whether a subagent that another subagent started still
+// works, after every one the chat itself started reported: Claude Code says
+// such a parent is finished while it waits for them. known=false: to be asked
+// again shortly. A session where nothing moved is not read again.
+func (e *subagentsSeen) nestedAtWork(now float64) (works, known bool) {
+	at, ok := herdrtranscript.SubagentsTime(e.file)
+	if !ok {
+		e.nested = false
+		return false, true
+	}
+	files := [2]float64{e.mtime, float64(at.UnixMilli())}
+	quiet := now - max(files[0], files[1])
+	if !e.nested {
+		if e.nestedNone != nil && *e.nestedNone == files {
+			return false, true
+		}
+		if e.nestedNone == nil && quiet > float64(herdrtranscript.SubagentStale/time.Millisecond) {
+			return false, true
+		}
+	}
+	wait := nestedStateWait
+	if e.nestedNone == nil && !e.nested {
+		wait = 0 // Alma just started: every chat asks at once.
+	}
+	rows, ok := nestedSubagents.Rows(e.file, time.UnixMilli(int64(now)), wait)
+	if !ok {
+		return e.nested, false
+	}
+	e.nested = len(rows) > 0
+	if e.nested {
+		return true, true
+	}
+	if quiet < nestedSettleMS {
+		if e.nestedNone == nil {
+			e.nestedNone = &[2]float64{}
+		}
+		return false, false
+	}
+	e.nestedNone = &files
+	return false, true
 }
 
 // sleepingTitleMS is how long a sleeping chat's title stands before its file

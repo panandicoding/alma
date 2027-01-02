@@ -192,7 +192,7 @@ func (a *App) botPicPick(got func(id string)) {
 	if client == nil {
 		return
 	}
-	win := a.win
+	win := a.settingsParent() // the bot's page is in Settings
 	hook := botPicPickHook
 	go func() {
 		path := ""

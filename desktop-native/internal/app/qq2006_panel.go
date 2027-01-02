@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -54,13 +55,24 @@ func (a *App) qq2006Count() qq2006Tally {
 	}
 	r := a.rcRoot()
 	if r.hds.reg != nil {
+		var hosts []herdr.MeshHost
 		for _, h := range r.hds.reg.State().Hosts {
-			if !r.hds.watched[h.ID] {
-				continue
+			if r.hds.watched[h.ID] {
+				st, _ := r.hdsWatch(h.ID)
+				state := st.State()
+				hosts = append(hosts, herdr.MeshHost{ID: h.ID, State: &state})
 			}
-			st, act := r.hdsWatch(h.ID)
-			snap, seen, host := st.State().Snapshot, act.State(), h.ID
+		}
+		tellers := herdr.MeshTellersOf(hosts)
+		for i, h := range hosts {
+			_, act := r.hdsWatch(h.ID)
+			state, seen, host := h.State, act.State(), h.ID
+			snap := state.Snapshot
+			away := state.PutAway(time.Now().UnixMilli())
 			for _, pn := range snap.Panes {
+				if tellers.Elsewhere(i, &pn) { // counted on its own computer
+					continue
+				}
 				if pn.Agent != "" && pn.AgentStatus == herdr.StatusWorking {
 					t.typing++
 				}
@@ -73,7 +85,7 @@ func (a *App) qq2006Count() qq2006Tally {
 				}
 			}
 			for _, pn := range herdr.NeedsYou(snap) {
-				if pn.AgentStatus != herdr.StatusBlocked {
+				if pn.AgentStatus != herdr.StatusBlocked || away(pn.TabID) || tellers.Elsewhere(i, &pn) {
 					continue
 				}
 				t.waiting++

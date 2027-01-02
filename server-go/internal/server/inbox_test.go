@@ -646,6 +646,34 @@ func TestInboxHerdrMuted(t *testing.T) {
 	g.want("decide herdr:p2 screen x1")
 }
 
+// Marked Done while it was asking: the question is done with too (GitHub
+// #1230).
+func TestInboxHerdrDoneWithItsQuestion(t *testing.T) {
+	g := newInboxRig(t)
+	dir := filepath.Join(g.s.cfg.DataDir, "herdr")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"done-tabs.json":  `{"t-p1":1800000000000,"t-p2":1800000000000}`,
+		"done-asked.json": `{"t-p1":["p1"]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.show("Bash command\n\n  rm -rf build\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)")
+	g.herdr(inboxPane("p1", "working") + "," + inboxPane("p2", "working"))
+	g.want("")
+	g.now(inboxPane("p1", "blocked") + "," + inboxPane("p2", "blocked"))
+	for _, p := range []string{"p1", "p2"} {
+		if err := g.b.store.SetEvent(context.Background(), inbox.Event{Key: "herdr:" + p, State: "blocked", At: time.Now().Add(-inboxSettle).UnixMilli()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.want("decide herdr:p2 screen x1")
+}
+
 // An agent is woken by what it left running many times an hour: what it said
 // before stays to be read, and its next words take that place.
 func TestInboxHerdrWokenKeepsItsReply(t *testing.T) {

@@ -157,6 +157,8 @@ type Pane struct {
 	ID, WorkspaceID, Agent, AgentStatus, TurnTitle, Cwd string
 	// BlockedKind is why a blocked pane is blocked ("disconnected", …).
 	BlockedKind string
+	// Session is the agent's own session there, "" when it isn't known.
+	Session string
 }
 
 // threadStatus is the pane's status as its thread's: an agent that quit
@@ -469,13 +471,19 @@ type Service struct {
 	// message.
 	freshAt map[string]int64
 	// answeredAt is when the user last answered a thread from the panel.
-	answeredAt   map[string]int64
-	prs          map[string]*prLook
-	seenAt       map[string]int64 // when a lead was last looked at (pull.go)
-	pullsBusy    bool
-	pullsWG      sync.WaitGroup
-	startedAt    int64
-	lastPolled   map[string]int64
+	answeredAt map[string]int64
+	prs        map[string]*prLook
+	seenAt     map[string]int64 // when a lead was last looked at (pull.go)
+	pullsBusy  bool
+	pullsWG    sync.WaitGroup
+	startedAt  int64
+	lastPolled map[string]int64
+	// seats is who sat in each followed herdr terminal (ref → seat.go),
+	// seatsNew that leads.json has yet to hear of one, strangeAt since when
+	// another agent is seen there.
+	seats        map[string]seat
+	seatsNew     bool
+	strangeAt    map[string]int64
 	woken        map[string]bool
 	pendOrder    []string
 	pending      map[string]*pendRec
@@ -503,6 +511,8 @@ func New(o Options) *Service {
 		prs:          map[string]*prLook{},
 		seenAt:       map[string]int64{},
 		lastPolled:   map[string]int64{},
+		seats:        map[string]seat{},
+		strangeAt:    map[string]int64{},
 		woken:        map[string]bool{},
 		pending:      map[string]*pendRec{},
 		failed:       map[string]*failRec{},
@@ -690,6 +700,7 @@ func parseStore(b []byte, s *Service) bool {
 		s.order = append(s.order, k)
 		s.leads[k] = l
 	}
+	s.seats = seatsFrom(raw.Val("seats"))
 	hs, _ := raw.Val("handoffs").([]any)
 	for _, hv := range hs {
 		ho, ok := hv.(*jsonx.Object)
@@ -777,6 +788,9 @@ func (s *Service) storeJSON() *jsonx.Object {
 	out.Set("version", 2)
 	out.Set("leads", leads)
 	out.Set("handoffs", hs)
+	if k := s.seatsJSON(); k != nil {
+		out.Set("seats", k)
+	}
 	return out
 }
 
@@ -1315,7 +1329,7 @@ func (s *Service) syncHerdrLeadMode() {
 		if !l.Active {
 			continue
 		}
-		if p := ParseRef(l.Ref); p != nil && p.Kind == "herdr" && p.ComputerID == "" {
+		if p := ParseRef(l.Ref); p != nil && p.Kind == "herdr" && p.ComputerID == "" && !s.takenOver(l.Ref) {
 			want[p.Pane] = url
 		}
 	}
@@ -1672,11 +1686,18 @@ func nextN(l *leadRec) int {
 // addChild puts a thread under a lead (or brings an archived one back);
 // s.mu held.
 func (s *Service) addChild(l *leadRec, c *childRec, reported string) (*childRec, error) {
-	for _, x := range l.Children {
-		if x.Ref == c.Ref {
+	for i, x := range l.Children {
+		if x.Ref != c.Ref {
+			continue
+		}
+		if c.Origin != "spawn" && x.Agent == c.Agent && !s.takenOver(c.Ref) {
 			x.Archived = false
 			return x, nil
 		}
+		// An old thread's terminal number, and another conversation in it.
+		l.LastN = max(l.LastN, x.N)
+		l.Children = append(l.Children[:i:i], l.Children[i+1:]...)
+		break
 	}
 	live := 0
 	for _, x := range l.Children {
@@ -1701,6 +1722,7 @@ func (s *Service) addChild(l *leadRec, c *childRec, reported string) (*childRec,
 		}
 		other.Children = kept
 	}
+	s.newSeat(c.Ref)
 	c.N = nextN(l)
 	c.Created = s.now()
 	c.Archived = false
@@ -2117,7 +2139,7 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 		}
 		return out, nil
 	}
-	if err := s.sendHerdr(ctx, p, text); err != nil {
+	if err := s.sendHerdr(ctx, c.Ref, p, text); err != nil {
 		return nil, err
 	}
 	s.lock()
@@ -2134,7 +2156,10 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 
 // sendHerdr is a message to a herdr chat, here or on another computer; an
 // error for one that is closed or mid-turn. s.mu must not be held.
-func (s *Service) sendHerdr(ctx context.Context, p *Ref, text string) error {
+func (s *Service) sendHerdr(ctx context.Context, ref string, p *Ref, text string) error {
+	if s.othersNow(ref, p) {
+		return errf(404, "%s", elsewhere)
+	}
 	if p.ComputerID != "" {
 		rb := jsonx.NewObject()
 		rb.Set("text", text)

@@ -1867,7 +1867,9 @@
             "newChats": {
                 "lastUsed": "上次用的",
                 "model": "模型",
-                "effort": "思考深度"
+                "effort": "思考深度",
+                "sideChatRun": "旁聊可以執行命令",
+                "sideChatRunDesc": "也能修改檔案。每個旁聊裡還有自己的開關"
             },
             "incognitoByDefault": "新對話預設無痕",
             "openLinksInApp": "在內建瀏覽器開啟連結",
@@ -2113,6 +2115,7 @@
                 "connectedNow": "已連線",
                 "lastSeen": "最近連線 {{when}}",
                 "justNow": "剛剛",
+                "rename": "重新命名手機",
                 "remove": "移除手機",
                 "removeTitle": "移除「{{name}}」？",
                 "removeDescription": "這台手機將無法再存取這台電腦，也不會再收到它的通知。如需再次使用，請重新掃描本頁的配對碼。",
@@ -3886,6 +3889,7 @@
             "moreProviders": "更多供應商",
             "failed": "連線失敗：{{error}}",
             "keyRefused": "{{provider}} 沒有接受這個 API Key。請檢查是否複製完整、是否仍然有效。",
+            "keyElsewhere": "如果是其他服務的 Key，請選「自訂」。",
             "noModels": "這個供應商沒有可用的模型。"
         },
         "heroTitle": "今天聊點什麼？",
@@ -5432,8 +5436,6 @@
         },
         "resizeColumn": "拖曳調整寬度，雙擊恢復自動寬度",
         "railPin": "固定工具列",
-        "dockPin": "固定在這個對話裡",
-        "dockUnpin": "取消固定",
         "railUnpin": "自動隱藏工具列",
         "railShow": "顯示工具列",
         "showExplorer": "顯示檔案樹",
@@ -6567,6 +6569,7 @@
             "panes_other": "{{count}} 個窗格",
             "workspaces": "工作區",
             "newTab": "新分頁",
+            "newWorkspaceOn": "在 {{name}} 上新增工作區",
             "today": "今天",
             "yesterday": "昨天",
             "earlier": "更早",
@@ -6625,6 +6628,7 @@
             "asksFirst": "{{name}} 開始前要先問你一個問題，先在上面回答，再傳送訊息",
             "agentFailed": "{{agent}} 沒有啟動",
             "elsewhere": "在其他工作區",
+            "otherComputer": "在其他電腦",
             "title": "新對話",
             "hintStart": "開始",
             "hintWorkspace": "工作區",
@@ -6967,6 +6971,7 @@
             "exitFullScreen": "退出全螢幕",
             "pip": "畫中畫",
             "newWindow": "在新視窗中開啟",
+            "volume": "音量",
             "bringBack": "收回",
             "inWindow": "正在獨立視窗中顯示",
             "inPip": "正在畫中畫中顯示",
@@ -7177,6 +7182,19 @@
             "bypassTip": "完全授權（跳過權限詢問）· 點選切換",
             "restartNote": "切換將重啟 {{name}} 並保留目前工作階段。",
             "sleepNote": "將在下次喚醒時生效。"
+        },
+        "codexHooks": {
+            "more": "顯示更多事件",
+            "trustAll": "全部信任",
+            "trust": "信任此鉤子",
+            "skip": "不信任",
+            "next": "看下一個"
+        },
+        "ompAsk": {
+            "progress": "已答 {{answered}} / {{total}}",
+            "review": "提交這些回答？",
+            "noAnswer": "未回答",
+            "more": "顯示更多選項"
         },
         "prompt": {
             "waiting": "等你回應",

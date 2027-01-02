@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -105,24 +106,24 @@ func TestSoundPlayRests(t *testing.T) {
 	silence, tone := make([]float32, 2*SlOpusFrame), make([]float32, 2*SlOpusFrame)
 	tone[100] = 0.2
 	for range 200 {
-		p.push(silence)
+		p.push(silence, 1)
 	}
 	if n.Load() != 0 {
 		t.Fatal("silence opened the output")
 	}
-	p.push(tone)
+	p.push(tone, 1)
 	for range 499 { // just short of soundRest
-		p.push(silence)
+		p.push(silence, 1)
 	}
 	if n.Load() != 1 || open.Load() != 1 {
 		t.Fatalf("started %d, open %d", n.Load(), open.Load())
 	}
-	p.push(silence)
-	p.push(silence)
+	p.push(silence, 1)
+	p.push(silence, 1)
 	if open.Load() != 0 {
 		t.Fatal("still open after a long silence")
 	}
-	p.push(tone)
+	p.push(tone, 1)
 	if n.Load() != 2 || open.Load() != 1 {
 		t.Fatalf("started %d, open %d", n.Load(), open.Load())
 	}
@@ -131,6 +132,39 @@ func TestSoundPlayRests(t *testing.T) {
 	if open.Load() != 0 {
 		t.Fatal("still open at the end")
 	}
+}
+
+// The volume is heard at once, from the first sound on, and a player that
+// starts again after a rest keeps it.
+func TestSoundPlayVolume(t *testing.T) {
+	old := remoteAudioOut
+	t.Cleanup(func() { remoteAudioOut = old })
+	var turned []float64
+	remoteAudioOut = func(*remoteAudio) (func(float64), func()) {
+		return func(v float64) { turned = append(turned, v) }, func() {}
+	}
+	tone := make([]float32, 2*SlOpusFrame)
+	tone[100] = 0.2
+	s := newLiveSound(nil)
+	var p soundPlay
+	p.push(tone, s.gain())
+	if len(turned) != 0 {
+		t.Fatalf("turned %v at full volume", turned)
+	}
+	s.setVolume(.5)
+	p.push(tone, s.gain())
+	p.push(tone, s.gain())
+	p.end()
+	p.push(tone, s.gain())
+	if !slices.Equal(turned, []float64{.25, .25}) {
+		t.Fatalf("turned %v, want .25 for the change and .25 for the new player", turned)
+	}
+	for _, v := range []float64{-1, 0, 1, 2} {
+		if g := soundGain(v); g != min(1, max(0, v)) {
+			t.Errorf("volume %v plays at %v", v, g)
+		}
+	}
+	p.end()
 }
 
 // A steady stream that is only just ahead isn't taken for one that ran dry:

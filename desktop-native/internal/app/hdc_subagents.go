@@ -98,7 +98,7 @@ func hdcPillCountText(c *ui.Context, p *theme.Palette, n string) {
 }
 
 // hdcSubagentList is SubagentList: the card over the working bar.
-func (a *App) hdcSubagentList(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, subagents []herdr.ChatItem, leaving bool) {
+func (a *App) hdcSubagentList(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, subagents []herdr.SubagentRow, leaving bool) {
 	card := ui.Column(c.Key("hdc-sublist-card")).FillWidth().Margin(0, 0, 6.5, 0).Radius(22).Border(1, p.Border.Alpha(.7)).
 		Background(p.Background.Alpha(.95)).BackdropBlur(8).Shadow(0, 4, 6, -1, ui.RGBA(0, 0, 0, .1)).Clip().TransformOrigin(0, 1)
 	hdcMoPlay(card, hdcMoCard, leaving, false, true)
@@ -108,28 +108,27 @@ func (a *App) hdcSubagentList(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, su
 			rows := ui.Column(c.Key("rows")).FillWidth().Padding(4.875)
 			// A finished subagent fades and shrinks out over 0.18s easeOut
 			// (AnimatePresence, in the flow till then);
-			kept := hdcKeepOn(c, rows, subagents, func(it herdr.ChatItem) string { return it.ID }, 180*time.Millisecond)
+			kept := hdcKeepOn(c, rows, subagents, func(it herdr.SubagentRow) string { return it.Tool.ID }, 180*time.Millisecond)
 			// layout: then the rows glide to their places on SPRING. The
 			// card stands on the working bar, so a short list closes
 			// ranks from the bottom; one scrolling past 236px, from the top.
 			keys := make([]string, 0, len(kept))
 			for i := range kept {
-				if kept[i].V.Tool != nil {
-					keys = append(keys, kept[i].Key)
-				}
+				keys = append(keys, kept[i].Key)
 			}
 			flip := hdcFlipOn(c, rows, keys, rows.LayoutBounds().H <= 236).Inset(4.875, 4.875)
 			rows.Children(func() {
 				for i := range kept {
 					it := &kept[i].V
-					if it.Tool == nil {
-						continue
+					row := ui.Column(c.Key("r-"+kept[i].Key)).FillWidth().TransformOrigin(.5, 1)
+					if it.Depth > 0 {
+						row.Padding(0, 0, 0, float32(it.Depth)*hdcSubIndent)
 					}
-					row := ui.Column(c.Key("r-"+it.ID)).FillWidth().TransformOrigin(.5, 1)
 					hdcMoPlay(row, hdcMoRow(i), kept[i].Leaving, flip.Held(kept[i].Key), true)
 					flip.Item(row, kept[i].Key, false, 0) // in the flow till gone
 					row.Children(func() {
 						a.hdcSubagentRow(c, p, ps, it, i)
+						hdcSubagentLines(c, p, it)
 					})
 				}
 			})
@@ -138,8 +137,49 @@ func (a *App) hdcSubagentList(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, su
 	})
 }
 
-// hdcSubagentRow is SubagentRow: what it was asked, its kind, how long.
-func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it *herdr.ChatItem, index int) {
+const (
+	hdcSubRowH   = 50
+	hdcSubIndent = 29 // a subagent's own stand this far in, a step
+	hdcSubLineX  = 20.5
+	hdcSubArm    = 7.5
+	hdcSubRound  = 6
+)
+
+// hdcSubagentLines are the hairlines from a subagent's face to those it
+// started: ├ for one with more after it, ╰ for the last, and the lines of
+// the steps further out on their way past. They start at the foot of the row
+// they hang from and end just before theirs, so a lit row has none in it
+// (postmortem/903).
+func hdcSubagentLines(c *ui.Context, p *theme.Palette, r *herdr.SubagentRow) {
+	ink := p.Foreground.Alpha(.16)
+	x := func(d int) float32 { return float32(d-1)*hdcSubIndent + hdcSubLineX }
+	for d := 1; d < r.Depth; d++ {
+		if r.Past&(1<<d) != 0 {
+			ui.Box(c.Key(hdcSubPastKey{d})).Absolute().Left(x(d)).Top(0).Bottom(0).Width(1).Background(ink).PassThrough()
+		}
+	}
+	if r.Depth == 0 {
+		return
+	}
+	const mid = hdcSubRowH / 2
+	if r.Last {
+		ui.Box(c.Key("link")).Absolute().Left(x(r.Depth)).Top(0).Height(mid+.5).Width(hdcSubArm).
+			BorderWidth(0, 0, 1, 1).BorderColor(ink).Radius(0, 0, 0, hdcSubRound).PassThrough()
+		return
+	}
+	// One line each, so that no stretch is drawn twice, darker.
+	ui.Box(c.Key("link-on")).Absolute().Left(x(r.Depth)).Top(0).Bottom(0).Width(1).Background(ink).PassThrough()
+	ui.Box(c.Key("link")).Absolute().Left(x(r.Depth) + 1).Top(mid - .5).Height(1).Width(hdcSubArm - 1).Background(ink).PassThrough()
+}
+
+type hdcSubPastKey struct{ d int }
+
+type hdcSubWaitK struct{}
+
+// hdcSubagentRow is SubagentRow: what it was asked, its kind, how long. One
+// that has finished, its own still at work, is quiet: its face at rest and
+// its clock stopped, there for them to hang on.
+func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it *herdr.SubagentRow, index int) {
 	t := it.Tool
 	title, ok := hdcStr(t.Input["description"])
 	if !ok {
@@ -153,7 +193,7 @@ func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it 
 		kind = "general-purpose"
 	}
 	hint := i18n.T("herdr.subagent.openLog", "Open the subagent's log")
-	b := ui.ButtonBase(c.Key("btn")).FillWidth().MinHeight(50).AlignItems(ui.Center).Gap(8.125).Radius(17).Padding(4.875, 6.5).
+	b := ui.ButtonBase(c.Key("btn")).FillWidth().MinHeight(hdcSubRowH).AlignItems(ui.Center).Gap(8.125).Radius(17).Padding(4.875, 6.5).
 		Label(title)
 	szTitleTip(c, p, b, hint) // z6: title=, the system tooltip
 	if b.Hovered() {
@@ -164,14 +204,20 @@ func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it 
 		b.Scale(.985, .985)
 	}
 	since := !it.Time.IsZero() && it.Time.Before(time.Now().Add(time.Minute))
-	if since {
+	waiting := it.Waiting()
+	if since && !waiting {
 		hdcTick(c, it.Time)
 	}
+	quiet := 1 - .45*b.AnimateWith(hdcSubWaitK{}, boolf(waiting), 200*time.Millisecond, hdcEaseOut)
 	b.Children(func() {
-		ui.Box(c.Key("face")).Size(29.25, 29.25).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		ui.Box(c.Key("face")).Size(29.25, 29.25).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Opacity(quiet).Children(func() {
+			if src := hdcAsset("subagent-face-1.png"); waiting && src != nil {
+				ui.Image(c.Key("rest"), src).Size(32, 32).Shrink(0).Fit(ui.FillBox)
+				return
+			}
 			hdcFace(c, "f", 32, float32(index)*.9)
 		})
-		ui.Column(c.Key("txt")).Grow(1).MinWidth(0).Gap(1).Children(func() {
+		ui.Column(c.Key("txt")).Grow(1).MinWidth(0).Gap(1).Opacity(quiet).Children(func() {
 			// leading-[1.4] on both lines: 18.2 and 16.8 tall, as in Chrome.
 			ui.Text(c, title).FontSize(13).FontWeight(500).LineHeight(1.4).TextColor(p.Foreground).SingleLine().Ellipsis("…").TextAlign(ui.Start)
 			// Its kind, and what it is doing now (its latest step).
@@ -184,9 +230,9 @@ func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it 
 			ui.Text(c.Key("kind"), line).FontSize(12).LineHeight(1.4).TextColor(p.MutedForeground).SingleLine().Ellipsis("…").MinWidth(0).TextAlign(ui.Start)
 		})
 		if since {
-			ui.Text(c, hdcStopwatch(time.Since(it.Time))).FontSize(12).FontFeatures("tnum").TextColor(p.MutedForeground.Alpha(.8)).Shrink(0)
+			ui.Text(c, hdcStopwatch(it.Elapsed(time.Now()))).FontSize(12).FontFeatures("tnum").TextColor(p.MutedForeground.Alpha(.8)).Shrink(0).Opacity(quiet)
 		}
-		ui.Icon(c, hdciChevronRight).Size(11.375, 11.375).TextColor(p.MutedForeground.Alpha(.7)).Shrink(0)
+		ui.Icon(c, hdciChevronRight).Size(11.375, 11.375).TextColor(p.MutedForeground.Alpha(.7)).Shrink(0).Opacity(quiet)
 	})
 	if b.Clicked() {
 		a.hdcOpenSubagent(ps, t)
@@ -196,12 +242,12 @@ func (a *App) hdcSubagentRow(c *ui.Context, p *theme.Palette, ps *hdcPaneSt, it 
 // hdcSubagentActivityEffect follows what each running subagent is doing:
 // the last few items of its own transcript, every three seconds while any
 // runs. A host that keeps no transcript for one is not asked again.
-func (a *App) hdcSubagentActivityEffect(ps *hdcPaneSt, subagents []herdr.ChatItem) {
+func (a *App) hdcSubagentActivityEffect(ps *hdcPaneSt, subagents []herdr.SubagentRow) {
 	sel := ps.sel
 	ids := make([]string, 0, len(subagents))
 	for i := range subagents {
-		if t := subagents[i].Tool; t != nil && t.ID != "" {
-			ids = append(ids, t.ID)
+		if !subagents[i].Waiting() {
+			ids = append(ids, subagents[i].Tool.ID)
 		}
 	}
 	dep := ""

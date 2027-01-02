@@ -244,7 +244,7 @@ func TestQuickSetupRefusedKey(t *testing.T) {
 			close(qs.hold)
 			until("the error", func() bool { return a.cv.qs.err != "" && !a.cv.provDirty })
 			tt.Frame()
-			if want := "OpenAI didn't accept this key. Check that it's complete and still active."; !tt.HasText(want) {
+			if want := "OpenAI didn't accept this key. Check that it's complete and still active. For a key from another service, choose Custom."; !tt.HasText(want) {
 				t.Fatalf("err %q, want %q", a.cv.qs.err, want)
 			}
 			if !tt.HasText(title) {
@@ -307,7 +307,7 @@ func TestQuickSetupLooksAgainOnFocus(t *testing.T) {
 	var mu sync.Mutex
 	looks, found := 0, []string(nil)
 	old := frQsProbe
-	frQsProbe = func() []string { mu.Lock(); defer mu.Unlock(); looks++; return found }
+	frQsProbe = func(*api.Client) []string { mu.Lock(); defer mu.Unlock(); looks++; return found }
 	t.Cleanup(func() { frQsProbe = old })
 
 	a := noModelApp(nil, true)

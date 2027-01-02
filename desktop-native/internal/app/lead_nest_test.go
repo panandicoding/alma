@@ -72,7 +72,7 @@ func TestLeadNestSidebar(t *testing.T) {
 	}
 	lx, ox := rs["The lead"].X, rs["Other chat"].X
 	for _, k := range []string{"Kid two", "Kid one"} {
-		if d := rs[k].X - lx; d < 12 || d > 20 {
+		if d := rs[k].X - lx; d < 16 || d > 24 {
 			t.Errorf("%s's title at x %.1f, the lead's at %.1f: want one step in", k, rs[k].X, lx)
 		}
 	}

@@ -300,7 +300,7 @@ func (s *Service) handBack(ctx context.Context, fromRef string, fromP *Ref, to a
 		if status, body := s.host().SendAlma(ctx, toP.ThreadID, h.back(), "", "", t.Effort); status >= 400 {
 			return nil, errf(status, "%s", orHTTP(errorOf(body), status))
 		}
-	} else if err := s.sendHerdr(ctx, toP, h.back()); err != nil {
+	} else if err := s.sendHerdr(ctx, c.ref, toP, h.back()); err != nil {
 		return nil, err
 	}
 	s.lock()
